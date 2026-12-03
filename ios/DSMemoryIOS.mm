@@ -1,7 +1,8 @@
 #import "DSMemoryIOS.h"
 #include <strings.h>
+#include <string.h>
 
-#include <libproc.h>
+#include <limits.h>
 #include <sys/sysctl.h>
 #include <mach-o/dyld_images.h>
 
@@ -16,6 +17,32 @@ void DSRegisterKernelRW(DSKernelReadFn rd, DSKernelWriteFn wr, uint64_t kernelSl
     g_kwrite = wr;
     g_kslide = kernelSlide;
     g_uslide = userSlide;
+}
+
+static BOOL DSGetProcessPath(pid_t pid, char *path, size_t capacity) {
+    int mib[3] = {CTL_KERN, KERN_PROCARGS2, pid};
+    size_t size = 0;
+    if (sysctl(mib, 3, nullptr, &size, nullptr, 0) != 0 || size <= sizeof(int)) return NO;
+
+    char *args = (char *)malloc(size);
+    if (!args) return NO;
+    BOOL found = NO;
+    if (sysctl(mib, 3, args, &size, nullptr, 0) == 0 && size > sizeof(int)) {
+        const char *execPath = args + sizeof(int);
+        size_t remaining = size - sizeof(int);
+        while (remaining && *execPath == '\0') {
+            ++execPath;
+            --remaining;
+        }
+        size_t length = strnlen(execPath, remaining);
+        if (length > 0 && length < capacity && length < remaining) {
+            memcpy(path, execPath, length);
+            path[length] = '\0';
+            found = YES;
+        }
+    }
+    free(args);
+    return found;
 }
 
 // ------------------------------------------------------------------ proc
@@ -58,13 +85,18 @@ pid_t DSFindPidByBundleId(NSString *bundleId) {
     size_t count = size / sizeof(struct kinfo_proc);
     for (size_t i = 0; i < count; ++i) {
         pid_t pid = procs[i].kp_proc.p_pid;
-        char path[PROC_PIDPATHINFO_MAXSIZE] = {0};
-        if (proc_pidpath(pid, path, sizeof(path)) <= 0) continue;
+        char path[PATH_MAX] = {0};
+        if (!DSGetProcessPath(pid, path, sizeof(path))) continue;
         NSString *p = [NSString stringWithUTF8String:path];
-        // app bundle: .../Containers/Bundle/Application/<UUID>/<Name>.app/<Binary>
-        if ([p containsString:@".app/"] && [p containsString:bundleId]) {
-            found = pid;
-            break;
+        NSRange appRange = [p rangeOfString:@".app/"];
+        if (appRange.location != NSNotFound) {
+            NSString *appPath = [[p substringToIndex:appRange.location] stringByAppendingString:@".app"];
+            NSString *infoPath = [appPath stringByAppendingPathComponent:@"Info.plist"];
+            NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:infoPath];
+            if ([info[@"CFBundleIdentifier"] isEqualToString:bundleId]) {
+                found = pid;
+                break;
+            }
         }
     }
     free(procs);
