@@ -40,11 +40,10 @@ using ds::Vec3;
     Vec3 _camPos, _camForward;
     BOOL _cameraOk;
     float _accum;
-    NSMutableArray<DSDrawEntity *> *_drawables;
+    NSMutableArray<DSDrawEntity *> *_mutableDrawables;
     AimResult _aimResult;
     NSString *_status;
 }
-@synthesize drawables = _drawables;
 @synthesize hasAim = _hasAim;
 @synthesize aimScreen = _aimScreen;
 @synthesize aimDeltaYaw = _aimDeltaYaw;
@@ -57,9 +56,13 @@ using ds::Vec3;
     return inst;
 }
 
+- (NSArray<DSDrawEntity *> *)drawables {
+    return _mutableDrawables;
+}
+
 - (instancetype)init {
     if ((self = [super init])) {
-        _drawables = [NSMutableArray array];
+        _mutableDrawables = [NSMutableArray array];
         _aimbot = std::make_unique<ds::Aimbot>();
         _cfg = std::make_unique<Config>();
         _status = @"chua attach";
@@ -106,7 +109,7 @@ using ds::Vec3;
 
 - (void)loadConfigFromDisk {
     NSString *path = [self configPath];
-    if (![_cfg->load(path.UTF8String ?: "")]) {
+    if (!_cfg->load(path.UTF8String ?: "")) {
         // fallback: config nam canh bundle
         NSString *b = [[NSBundle mainBundle] pathForResource:@"darksword" ofType:@"cfg"];
         if (b) _cfg->load(b.UTF8String);
@@ -291,7 +294,7 @@ using ds::Vec3;
         ents = _reader->readAll(addrs, _camPos, _skipDead, true);
     }
 
-    [_drawables removeAllObjects];
+    [_mutableDrawables removeAllObjects];
     float W = (float)size.width, H = (float)size.height;
 
     for (const auto &e : ents) {
@@ -316,7 +319,7 @@ using ds::Vec3;
         } else {
             de.box = CGRectZero;
         }
-        [_drawables addObject:de];
+        [_mutableDrawables addObject:de];
     }
 
     // ---- aim ----
@@ -337,7 +340,7 @@ using ds::Vec3;
         if (_cfg->has("aim.crosshair_y")) cross.y = _cfg->f("aim.crosshair_y", cross.y);
         _aimResult = _aimbot->solve(ents, _camPos, _camForward, cross, ac, dt, W, H, &_vp);
         if (_aimResult.active && _aimResult.target) {
-            for (DSDrawEntity *d in _drawables) {
+            for (DSDrawEntity *d in _mutableDrawables) {
                 (void)d;
             }
         }
