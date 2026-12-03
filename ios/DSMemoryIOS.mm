@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include <limits.h>
+#include <mach-o/loader.h>
 #include <sys/sysctl.h>
 #include <mach-o/dyld_images.h>
 
@@ -134,10 +135,10 @@ pid_t DSFindPidByBundleId(NSString *bundleId) {
 - (BOOL)readAt:(uint64_t)addr into:(void *)buf length:(size_t)len {
     if (!addr || !buf || !len) return NO;
     if (_attached && _task != MACH_PORT_NULL) {
-        mach_vm_size_t outSize = 0;
-        kern_return_t kr = mach_vm_read_overwrite(_task, (mach_vm_address_t)addr,
-                                                  (mach_vm_size_t)len,
-                                                  (mach_vm_address_t)buf, &outSize);
+        vm_size_t outSize = 0;
+        kern_return_t kr = vm_read_overwrite(_task, (vm_address_t)addr,
+                                             (vm_size_t)len,
+                                             (vm_address_t)buf, &outSize);
         if (kr == KERN_SUCCESS && outSize == len) return YES;
     }
     if (g_kread) {
@@ -149,8 +150,8 @@ pid_t DSFindPidByBundleId(NSString *bundleId) {
 - (BOOL)writeAt:(uint64_t)addr from:(const void *)buf length:(size_t)len {
     if (!addr || !buf || !len) return NO;
     if (_attached && _task != MACH_PORT_NULL) {
-        kern_return_t kr = mach_vm_write(_task, (mach_vm_address_t)addr,
-                                         (vm_offset_t)buf, (mach_msg_type_number_t)len);
+        kern_return_t kr = vm_write(_task, (vm_address_t)addr,
+                                    (vm_offset_t)buf, (mach_msg_type_number_t)len);
         if (kr == KERN_SUCCESS) return YES;
     }
     if (g_kwrite) return g_kwrite(addr + g_uslide, buf, len) ? YES : NO;
@@ -159,14 +160,14 @@ pid_t DSFindPidByBundleId(NSString *bundleId) {
 
 - (void)enumerateRegions:(void (^)(uint64_t, uint64_t, BOOL))block {
     if (!_attached || _task == MACH_PORT_NULL || !block) return;
-    mach_vm_address_t addr = 0;
+    vm_address_t addr = 0;
     while (YES) {
-        mach_vm_size_t size = 0;
+        vm_size_t size = 0;
         natural_t depth = 1;
         vm_region_submap_info_data_64_t info{};
         mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
-        kern_return_t kr = mach_vm_region_recurse(_task, &addr, &size, &depth,
-                                                  (vm_region_recurse_info_t)&info, &count);
+        kern_return_t kr = vm_region_recurse(_task, &addr, &size, &depth,
+                                             (vm_region_recurse_info_t)&info, &count);
         if (kr != KERN_SUCCESS || size == 0) break;
         if (info.is_submap) {
             addr += size ? size : 0x1000;
@@ -209,8 +210,9 @@ std::vector<Region> MachMemory::regions() {
     mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
     (void)addr; (void)size; (void)depth; (void)info; (void)count;
     if (!impl_) return out;
+    std::vector<Region> *outPtr = &out;
     [impl_ enumerateRegions:^(uint64_t s, uint64_t e, BOOL exec) {
-        out.push_back({s, e, true, false, exec ? true : false});
+        outPtr->push_back({s, e, true, false, exec ? true : false});
     }];
     return out;
 }
