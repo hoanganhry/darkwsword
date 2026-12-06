@@ -1,9 +1,0 @@
-Package: com.darksword.external
-Name: DarkSword External
-Version: 1.0.0
-Architecture: iphoneos-arm64
-Description: External ESP + Aimbot overlay cho Unity IL2CPP (iOS 17.x / 18.x / 26.x)
-Maintainer: DarkSword
-Author: DarkSword
-Section: Tweaks
-Depends: mobilesubstrate, firmware (>= 15.0)
