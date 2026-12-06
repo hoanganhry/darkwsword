@@ -99,6 +99,7 @@ extern void dispatch_async(zkg_queue_t queue, void (^block)(void));
 extern zkg_semaphore_t dispatch_semaphore_create(long value);
 extern long dispatch_semaphore_wait(zkg_semaphore_t semaphore, unsigned long long timeout);
 extern long dispatch_semaphore_signal(zkg_semaphore_t semaphore);
+extern unsigned long long dispatch_time(unsigned long long when, long long delta);
 
 #define ZKG_TIME_FOREVER (~0ull)
 
@@ -189,8 +190,9 @@ char *zkg_http_post(const char *url, const char *body,
         if (!task) return 0;
         [task resume];
 
-        unsigned long long wait_ns = (unsigned long long)(((timeout_seconds > 0 ? timeout_seconds : 15) + 3) * 1000000000ULL);
-        dispatch_semaphore_wait(sem, wait_ns);
+        long long wait_ns = (long long)(((timeout_seconds > 0 ? timeout_seconds : 15) + 3) * 1000000000LL);
+        unsigned long long deadline = dispatch_time(0, wait_ns); /* DISPATCH_TIME_NOW + relative timeout */
+        dispatch_semaphore_wait(sem, deadline);
     }
 
     return output;
