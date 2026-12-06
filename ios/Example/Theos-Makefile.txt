@@ -1,0 +1,20 @@
+# Makefile mẫu cho Theos (tweak dylib) — copy vào project Theos của bạn
+# Lib đặt tại: vendor/ZKGuard/lib/libZKGuard.a
+# Header đặt tại: vendor/ZKGuard/include/ZKGuard.h
+
+ARCHS = arm64 arm64e
+TARGET = iphone:clang:latest:14.0
+INSTALL_TARGET_PROCESSES = SpringBoard
+
+include $(THEOS)/makefiles/common.mk
+
+TWEAK_NAME = PatchPro
+PatchPro_FILES = Tweak.xm
+PatchPro_FRAMEWORKS = Foundation Security UIKit
+PatchPro_CFLAGS = -fobjc-arc -I$(THEOS_PROJECT_DIR)/vendor/ZKGuard/include
+PatchPro_LDFLAGS = -L$(THEOS_PROJECT_DIR)/vendor/ZKGuard/lib -lZKGuard
+
+include $(THEOS_MAKE_PATH)/tweak.mk
+
+after-install::
+	install.exec "killall -9 SpringBoard"
