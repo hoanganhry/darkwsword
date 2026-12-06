@@ -20,6 +20,7 @@ extern char  *strstr(const char *, const char *);
 extern char  *strchr(const char *, int);
 extern char  *strncpy(char *, const char *, size_t);
 extern char  *strdup(const char *);
+extern int    sscanf(const char *, const char *, ...);
 extern int    snprintf(char *, size_t, const char *, ...);
 extern int    access(const char *, int);
 extern char  *getenv(const char *);

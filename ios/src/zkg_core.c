@@ -126,17 +126,24 @@ static void zkg_ensure_identity(void) {
     } else {
         zkg_sb sb;
         zkg_sb_init(&sb, 256);
-        char *model = zkg_device_model();
         char *idfv = zkg_idfv();
-        long now = time(0);
-        zkg_sb_appendf(&sb, "%s|%s|%ld|%ld", model ? model : "?", idfv ? idfv : "?",
-                       now, (long)(size_t)&g);
+        if (idfv && idfv[0]) {
+            /* Keep the server identity stable across reinstalls/signing changes
+             * when the Keychain item is unavailable. IDFV is vendor-scoped,
+             * and is not a device UDID. */
+            zkg_sb_appendf(&sb, "zkg-install-v2|%s", idfv);
+        } else {
+            char *model = zkg_device_model();
+            long now = time(0);
+            zkg_sb_appendf(&sb, "zkg-install-v2|%s|%ld|%ld",
+                           model ? model : "?", now, (long)(size_t)&g);
+            if (model) free(model);
+        }
         char hex[65];
         zkg_sha256_hex(sb.buf ? sb.buf : "seed", sb.buf ? strlen(sb.buf) : 4, hex);
         snprintf(g.install_id, sizeof(g.install_id), "%.8s-%.4s-%.4s-%.4s-%.12s",
                  hex, hex + 8, hex + 12, hex + 16, hex + 20);
         zkg_kc_set(zkg_s(ZS_SERVICE), zkg_s(ZKG_KC_INSTALL), g.install_id);
-        if (model) free(model);
         if (idfv) free(idfv);
         zkg_sb_free(&sb);
     }
@@ -164,26 +171,14 @@ static void zkg_load_lease(void) {
     char code[64] = {0};
     char token[1024] = {0};
 
-    const char *p = raw;
-    while (*p >= '0' && *p <= '9') { until = until * 10 + (*p - '0'); p++; }
-    if (*p == '|') {
-        p++;
-        while (*p >= '0' && *p <= '9') { state = state * 10 + (*p - '0'); p++; }
-        if (*p == '|') {
-            p++;
-            size_t i = 0;
-            while (*p && *p != '|' && i < sizeof(code) - 1) code[i++] = *p++;
-            code[i] = '\0';
-            if (*p == '|') {
-                p++;
-                size_t j = 0;
-                while (*p && j < sizeof(token) - 1) token[j++] = *p++;
-                token[j] = '\0';
-            }
-        }
-    }
+    char key_hash[65] = {0};
+    char stored_hash[65] = {0};
+    if (g.key && g.key[0]) zkg_sha256_hex(g.key, strlen(g.key), key_hash);
+    int parsed = sscanf(raw, "v2|%64[^|]|%lld|%d|%63[^|]|%1023[^\n]",
+                        stored_hash, &until, &state, code, token);
     free(raw);
 
+    if (parsed < 5 || !key_hash[0] || strcmp(stored_hash, key_hash) != 0) return;
     g.lease_until = until;
     if (until > time(0) && state == (int)ZKGStateAllowed) {
         g.state = ZKGStateAllowed;
@@ -193,8 +188,12 @@ static void zkg_load_lease(void) {
 }
 
 static void zkg_save_lease(void) {
-    char buf[1200];
-    snprintf(buf, sizeof(buf), "%lld|%d|%s|%s", g.lease_until, (int)g.state, g.code, g.lease_token);
+    if (!g.key || !g.key[0]) return;
+    char key_hash[65] = {0};
+    zkg_sha256_hex(g.key, strlen(g.key), key_hash);
+    char buf[1400];
+    snprintf(buf, sizeof(buf), "v2|%s|%lld|%d|%s|%s",
+             key_hash, g.lease_until, (int)g.state, g.code, g.lease_token);
     zkg_kc_set(zkg_s(ZS_SERVICE), zkg_s(ZKG_KC_LEASE), buf);
 }
 
@@ -572,15 +571,21 @@ int ZKGInit(const ZKGConfig *cfg) {
 
 void ZKGSetKey(const char *key) {
     if (!g.initialized) return;
+    char *next_key = zkg_norm_key(key);
+    if (!next_key) return;
+    if (g.key && strcmp(g.key, next_key) == 0) {
+        free(next_key);
+        return;
+    }
     if (g.key) free(g.key);
-    g.key = zkg_norm_key(key);
+    g.key = next_key;
     g.boot_id[0] = '\0';
     g.boot_proof[0] = '\0';
     g.boot_attempted = 0;
     g.lease_token[0] = '\0';
     g.lease_until = 0;
+    g.ever_ok = 0;
     g.state = ZKGStateUnknown;
-    zkg_load_lease();
 }
 
 ZKGState ZKGBoot(void) {
