@@ -10,6 +10,8 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import <unistd.h>
+#import <sys/sysctl.h>
+#import <sys/time.h>
 #import "../kexploit/kexploit_opa334.h"
 #import "../kexploit/kutils.h"
 #import "../sandbox_escape.h"
@@ -20,11 +22,45 @@
 
 kernel_boot_log_fn kernelBootLog = NULL;
 
+static void L(NSString *fmt, ...) NS_FORMAT_FUNCTION(1,2);
 static BOOL  g_booting   = NO;
 static BOOL  g_ready     = NO;
 static dispatch_queue_t g_bootQueue;
 
-static void L(NSString *fmt, ...) NS_FORMAT_FUNCTION(1,2);
+// The kernel exploit intentionally leaves corrupted sockets allocated. Only
+// permit one attempt per device boot so a relaunch cannot leak another pair.
+static BOOL claimKernelExploitAttemptForCurrentBoot(void) {
+    struct timeval bootTime = {0};
+    size_t size = sizeof(bootTime);
+    if (sysctlbyname("kern.boottime", &bootTime, &size, NULL, 0) != 0 || bootTime.tv_sec <= 0) {
+        L(@"ERR Could not identify boot session; refusing another kernel exploit attempt.");
+        return NO;
+    }
+
+    NSString *bootID = [NSString stringWithFormat:@"%lld", (long long)bootTime.tv_sec];
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSString *lastBootID = [defaults stringForKey:@"KernelExploitAttemptBootID"];
+    if ([lastBootID isEqualToString:bootID]) {
+        L(@"ERR Kernel exploit already attempted this boot. Restart the device before retrying.");
+        return NO;
+    }
+
+    NSDate *now = [NSDate date];
+    NSDate *lastAttempt = [defaults objectForKey:@"KernelExploitLastAttemptAt"];
+    if ([lastAttempt isKindOfClass:[NSDate class]] && [now timeIntervalSinceDate:lastAttempt] < 900.0) {
+        L(@"ERR A kernel exploit attempt was recent. Wait 15 minutes before trying again.");
+        return NO;
+    }
+
+    [defaults setObject:bootID forKey:@"KernelExploitAttemptBootID"];
+    [defaults setObject:now forKey:@"KernelExploitLastAttemptAt"];
+    if (![defaults synchronize]) {
+        L(@"ERR Could not save exploit guard; refusing to run the kernel exploit.");
+        return NO;
+    }
+    return YES;
+}
+
 static void L(NSString *fmt, ...) {
     if (!kernelBootLog) return;
     va_list ap;
@@ -77,6 +113,11 @@ void kernelBootStart(void) {
     }
 
     g_booting = YES;
+    if (!claimKernelExploitAttemptForCurrentBoot()) {
+        g_booting = NO;
+        return;
+    }
+
     if (!g_bootQueue) {
         g_bootQueue = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
     }

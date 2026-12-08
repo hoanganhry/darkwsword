@@ -745,7 +745,16 @@ static void RuntimeHardenOrDie(void) {
 @property (nonatomic, strong) UILabel *gateLabel;
 @property (nonatomic, assign) BOOL unlocked;
 @property (nonatomic, strong) NSMutableData *vaultedKey;
+- (void)appendKernelBootLine:(NSString *)line;
 @end
+
+static __weak HomeViewController *gKernelBootLogTarget = nil;
+
+static void HomeKernelBootLog(NSString *line) {
+    HomeViewController *target = gKernelBootLogTarget;
+    if (target) [target appendKernelBootLine:line];
+    else NSLog(@"[KernelBoot] %@", line);
+}
 
 @implementation HomeViewController
 
@@ -761,6 +770,8 @@ static void RuntimeHardenOrDie(void) {
     GameTargetSetSelectedId(@"ff");
 
     [self buildUI];
+    gKernelBootLogTarget = self;
+    kernelBootLog = HomeKernelBootLog;
     _scrollView.hidden = NO;
     _settingsBtn.hidden = NO;
 
@@ -817,6 +828,27 @@ static void RuntimeHardenOrDie(void) {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_pollTimer invalidate];
     _pollTimer = nil;
+    if (gKernelBootLogTarget == self) {
+        gKernelBootLogTarget = nil;
+        kernelBootLog = NULL;
+    }
+}
+
+- (void)appendKernelBootLine:(NSString *)line {
+    if (!line.length || !_logTextView) return;
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self appendKernelBootLine:line]; });
+        return;
+    }
+
+    NSString *current = _logTextView.text ?: @"";
+    if ([current isEqualToString:@"Hello World"]) current = @"";
+    NSString *updated = [current stringByAppendingFormat:@"%@\n", line];
+    if (updated.length > 12000) {
+        updated = [updated substringFromIndex:updated.length - 6000];
+    }
+    _logTextView.text = updated;
+    [_logTextView scrollRangeToVisible:NSMakeRange(updated.length, 0)];
 }
 
 - (BOOL)isVi {

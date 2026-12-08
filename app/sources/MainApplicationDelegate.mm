@@ -9,8 +9,6 @@
 #import "HUDHelper.h"
 #import "ESPPrefs.h"
 #import "KeepAlive.h"
-#import "SpringBoardOverlay.h"
-#import "../../kexploit/kexploit_opa334.h" // krw_sockets_restore (extern "C")
 
 @interface HomeSettingsTabViewController : UIViewController
 @end
@@ -191,13 +189,10 @@ static void ApplyHomeTabBarStyle(UITabBar *bar) {
 }
 
 - (void)applicationWillTerminate:(UIApplication *)application {
-    // Do NOT restore krw sockets — the exploit bumps so_usecount to
-    // astronomically high values so sodealloc never fires. Restoring
-    // (hacking usecount back) triggers sodealloc on the corrupted
-    // socket → kernel panic → device respring. The leak IS the fix.
-    //
-    // Hide SB overlay so a killed app does not leave a ghost DrawView.
-    SBoardStopOverlay();
+    (void)application;
+    // Do not perform remote SpringBoard teardown while the process is exiting.
+    // The remote call can race process/kernel cleanup after the exploit. The
+    // user can turn the HUD off explicitly before closing the app.
 }
 
 @end
