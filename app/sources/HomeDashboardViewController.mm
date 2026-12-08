@@ -15,7 +15,7 @@
 @property (nonatomic, strong) UILabel *logLabel;
 @property (nonatomic, strong) UIView *logCard;
 @property (nonatomic, strong) UITextView *logTextView;
-@property (nonatomic, strong) UIButton *copyLogButton;
+@property (nonatomic, strong) UIButton *logCopyControl;
 @property (nonatomic, strong) UIButton *clearButton;
 @property (nonatomic, strong) NSTimer *refreshTimer;
 @end
@@ -106,11 +106,11 @@
     _logLabel.textColor = muted;
     [self.view addSubview:_logLabel];
 
-    _copyLogButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_copyLogButton setImage:[UIImage systemImageNamed:@"doc.on.doc"] forState:UIControlStateNormal];
-    _copyLogButton.tintColor = muted;
-    [_copyLogButton addTarget:self action:@selector(copyLog) forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:_copyLogButton];
+    _logCopyControl = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_logCopyControl setImage:[UIImage systemImageNamed:@"doc.on.doc"] forState:UIControlStateNormal];
+    _logCopyControl.tintColor = muted;
+    [_logCopyControl addTarget:self action:@selector(copyLog) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_logCopyControl];
 
     _clearButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_clearButton setImage:[UIImage systemImageNamed:@"trash"] forState:UIControlStateNormal];
@@ -184,7 +184,7 @@
     y = CGRectGetMaxY(_hubButton.frame) + 24;
 
     _logLabel.frame = CGRectMake(pad + 1, y, cardWidth - 96, 24);
-    _copyLogButton.frame = CGRectMake(width - pad - 86, y - 3, 36, 32);
+    _logCopyControl.frame = CGRectMake(width - pad - 86, y - 3, 36, 32);
     _clearButton.frame = CGRectMake(width - pad - 42, y - 3, 36, 32);
     y = CGRectGetMaxY(_logLabel.frame) + 10;
     CGFloat logHeight = MIN(250, MAX(150, height * 0.27));
