@@ -761,16 +761,13 @@ static void RuntimeHardenOrDie(void) {
     GameTargetSetSelectedId(@"ff");
 
     [self buildUI];
-    [self buildGateOverlay];
-
-    _scrollView.hidden = YES;
-    _settingsBtn.hidden = YES;
-    [self showGateMessage:[self isVi] ? OXR("Đang kiểm tra…") : OXR("Checking…")];
+    _scrollView.hidden = NO;
+    _settingsBtn.hidden = NO;
 
     _gameMissingStreak = 0;
     _pendingHUDEnableUntil = 0;
     _hudRequestSerial = 0;
-    _unlocked = NO;
+    _unlocked = YES;
 
     GameOffsetsReload();
     [self updateVersionSelectionUI];
@@ -786,9 +783,6 @@ static void RuntimeHardenOrDie(void) {
                                              selector:@selector(appResignedActive)
                                                  name:UIApplicationWillResignActiveNotification
                                                object:nil];
-
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.2*NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{ [self runGate]; });
 
     [self schedulePeriodicHardenCheck];
 }
