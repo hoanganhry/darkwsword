@@ -13,13 +13,13 @@ static NSString *const kDevTelegram = @"https://t.me/vntool";
 
 #pragma mark - VN TOOL iOS light theme (khớp HomeViewController)
 
-static UIColor *VNBg(void)       { return [UIColor colorWithRed:0.949 green:0.949 blue:0.969 alpha:1.0]; }
-static UIColor *VNCard(void)     { return [UIColor whiteColor]; }
-static UIColor *VNPanel2(void)   { return [UIColor colorWithWhite:0.90 alpha:1.0]; }
-static UIColor *VNLine(void)     { return [UIColor colorWithWhite:0.85 alpha:1.0]; }
-static UIColor *VNText(void)     { return [UIColor blackColor]; }
-static UIColor *VNMuted(void)    { return [UIColor colorWithWhite:0.42 alpha:1.0]; }
-static UIColor *VNAccent(void)   { return [UIColor colorWithRed:0.20 green:0.78 blue:0.35 alpha:1.0]; }
+static UIColor *VNBg(void)       { return [UIColor blackColor]; }
+static UIColor *VNCard(void)     { return [UIColor colorWithRed:0.105 green:0.105 blue:0.115 alpha:1.0]; }
+static UIColor *VNPanel2(void)   { return [UIColor colorWithWhite:0.16 alpha:1.0]; }
+static UIColor *VNLine(void)     { return [UIColor colorWithWhite:0.24 alpha:1.0]; }
+static UIColor *VNText(void)     { return [UIColor whiteColor]; }
+static UIColor *VNMuted(void)    { return [UIColor colorWithWhite:0.58 alpha:1.0]; }
+static UIColor *VNAccent(void)   { return [UIColor colorWithRed:0.40 green:0.35 blue:0.96 alpha:1.0]; }
 static UIColor *VNRed(void)      { return [UIColor colorWithRed:1.0 green:0.23 blue:0.19 alpha:1.0]; }
 
 static UIFont *VNFont(CGFloat size, UIFontWeight weight) {
@@ -60,6 +60,9 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
 @property (nonatomic, strong) UIView *statusDot;
 @property (nonatomic, strong) UILabel *statusLabel;
 
+@property (nonatomic, strong) UILabel *networkSectionLabel;
+@property (nonatomic, strong) UIButton *dnsButton;
+
 @property (nonatomic, strong) UILabel *socialSectionLabel;
 @property (nonatomic, strong) UIButton *telegramBtn;
 
@@ -92,13 +95,13 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
 
     // Header
     _titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _titleLabel.text = @"VN TOOL";
+    _titleLabel.text = @"Cài đặt";
     _titleLabel.font = VNFont(30, UIFontWeightHeavy);
     _titleLabel.textColor = VNText();
     [_content addSubview:_titleLabel];
 
     _subtitleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _subtitleLabel.text = @"Developed by VN Team";
+    _subtitleLabel.text = @"Network · Giao diện · Ứng dụng";
     _subtitleLabel.font = VNFont(13, UIFontWeightMedium);
     _subtitleLabel.textColor = VNMuted();
     [_content addSubview:_subtitleLabel];
@@ -149,6 +152,30 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
     _statusLabel.textColor = VNAccent();
     [_profileCard addSubview:_statusLabel];
 
+    _networkSectionLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    _networkSectionLabel.text = @"NETWORK";
+    _networkSectionLabel.font = VNFont(13, UIFontWeightBold);
+    _networkSectionLabel.textColor = VNMuted();
+    [_content addSubview:_networkSectionLabel];
+
+    _dnsButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    _dnsButton.backgroundColor = VNCard();
+    _dnsButton.layer.cornerRadius = 12;
+    _dnsButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    _dnsButton.titleLabel.font = VNFont(17, UIFontWeightSemibold);
+    [_dnsButton setTitle:@"  DNS AntiBan" forState:UIControlStateNormal];
+    [_dnsButton setTitleColor:VNText() forState:UIControlStateNormal];
+    if (@available(iOS 13.0, *)) {
+        UIImage *networkImage = [UIImage systemImageNamed:@"globe"];
+        if (networkImage) {
+            [_dnsButton setImage:networkImage forState:UIControlStateNormal];
+            _dnsButton.imageEdgeInsets = UIEdgeInsetsMake(0, 16, 0, 0);
+            _dnsButton.titleEdgeInsets = UIEdgeInsetsMake(0, 24, 0, 0);
+        }
+    }
+    [_dnsButton addTarget:self action:@selector(openDNS) forControlEvents:UIControlEventTouchUpInside];
+    [_content addSubview:_dnsButton];
+
     // ============ Social section ============
     _socialSectionLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     _socialSectionLabel.text = @"LIÊN HỆ";
@@ -177,7 +204,7 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
 
     // ============ Info section ============
     _infoSectionLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _infoSectionLabel.text = @"THÔNG TIN BUILD";
+    _infoSectionLabel.text = @"THÔNG TIN ỨNG DỤNG";
     _infoSectionLabel.font = VNFont(13, UIFontWeightBold);
     _infoSectionLabel.textColor = VNMuted();
     [_content addSubview:_infoSectionLabel];
@@ -188,13 +215,9 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
     NSDictionary *info = [NSBundle mainBundle].infoDictionary ?: @{};
     NSString *bundleName = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"—";
     NSString *bundleID   = info[@"CFBundleIdentifier"] ?: @"—";
-    NSString *shortVer   = info[@"CFBundleShortVersionString"] ?: @"—";
-    NSString *buildVer   = info[@"CFBundleVersion"] ?: @"—";
     NSArray *pairs = @[
-        @[ @"Build Name",   bundleName ],
-        @[ @"Build Number", buildVer   ],
-        @[ @"Product ID",   bundleID   ],
-        @[ @"Version",      shortVer   ],
+        @[ @"Tên ứng dụng", bundleName ],
+        @[ @"Mã ứng dụng", bundleID   ],
     ];
     NSMutableArray *L = [NSMutableArray array];
     NSMutableArray *R = [NSMutableArray array];
@@ -237,9 +260,10 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
     [super viewWillAppear:animated];
     [self applyTheme];
     if (self.tabBarController) {
-        self.tabBarController.tabBar.barStyle = UIBarStyleDefault;
+        self.tabBarController.tabBar.barStyle = UIBarStyleBlack;
         self.tabBarController.tabBar.translucent = NO;
-        self.tabBarController.tabBar.barTintColor = VNCard();
+        self.tabBarController.tabBar.barTintColor = UIColor.blackColor;
+        self.tabBarController.tabBar.backgroundColor = UIColor.blackColor;
         self.tabBarController.tabBar.tintColor = VNAccent();
         self.tabBarController.tabBar.unselectedItemTintColor = VNMuted();
         self.tabBarController.view.backgroundColor = VNBg();
@@ -263,6 +287,11 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
     _tagLabel.textColor = VNMuted();
     _statusDot.backgroundColor = VNAccent();
     _statusLabel.textColor = VNAccent();
+
+    _networkSectionLabel.textColor = VNMuted();
+    _dnsButton.backgroundColor = VNCard();
+    _dnsButton.tintColor = VNAccent();
+    [_dnsButton setTitleColor:VNText() forState:UIControlStateNormal];
 
     _socialSectionLabel.textColor = VNMuted();
     _telegramBtn.backgroundColor = VNCard();
@@ -295,6 +324,19 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
     nav.modalPresentationStyle = UIModalPresentationFormSheet;
     [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)openDNS {
+    NSURL *url = [NSURL URLWithString:@"https://tinyurl.com/2cy7c7zk"];
+    if (!url) return;
+    if (@available(iOS 9.0, *)) {
+        SFSafariViewController *svc = [[SFSafariViewController alloc] initWithURL:url];
+        svc.preferredBarTintColor = VNCard();
+        svc.preferredControlTintColor = VNAccent();
+        [self presentViewController:svc animated:YES completion:nil];
+    } else {
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    }
 }
 
 - (void)telegramTapped:(UIButton *)sender {
@@ -341,7 +383,13 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
     _tagLabel.frame  = CGRectMake(textX, 62, cardW - textX - 20, 20);
     _statusDot.frame = CGRectMake(textX, 96, 8, 8);
     _statusLabel.frame = CGRectMake(textX + 14, 90, cardW - textX - 30, 20);
-    y = CGRectGetMaxY(_profileCard.frame) + 26;
+    y = CGRectGetMaxY(_profileCard.frame) + 18;
+
+    // ===== Network =====
+    _networkSectionLabel.frame = CGRectMake(pad + 4, y, cardW - 8, 20);
+    y = CGRectGetMaxY(_networkSectionLabel.frame) + 10;
+    _dnsButton.frame = CGRectMake(pad, y, cardW, 60);
+    y = CGRectGetMaxY(_dnsButton.frame) + 22;
 
     // ===== Social section =====
     _socialSectionLabel.frame = CGRectMake(pad + 4, y, cardW - 8, 20);

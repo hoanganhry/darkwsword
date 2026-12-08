@@ -746,6 +746,8 @@ static void RuntimeHardenOrDie(void) {
 @property (nonatomic, assign) BOOL unlocked;
 @property (nonatomic, strong) NSMutableData *vaultedKey;
 - (void)appendKernelBootLine:(NSString *)line;
+- (void)startButtonTapped:(UIButton *)sender;
+- (void)killAllTapped:(id)sender;
 @end
 
 static __weak HomeViewController *gKernelBootLogTarget = nil;
@@ -771,7 +773,27 @@ static void HomeKernelBootLog(NSString *line) {
     gKernelBootLogTarget = self;
     kernelBootLog = HomeKernelBootLog;
     _scrollView.hidden = NO;
-    _settingsBtn.hidden = NO;
+    _settingsBtn.hidden = YES;
+
+    // This controller is the ESP tab. The compact home screen owns hub actions and logs.
+    _homeTitleLabel.text = @"ESP";
+    _homeTitleLabel.font = VNFont(32, UIFontWeightHeavy);
+    _controlCard.hidden = YES;
+    _startButton.hidden = YES;
+    _killAllButton.hidden = YES;
+    _logSectionLabel.hidden = YES;
+    _logCard.hidden = YES;
+    _logCopyButton.hidden = YES;
+    _logClearButton.hidden = YES;
+    _statusCard.hidden = YES;
+    _licenseCard.hidden = YES;
+    _authCard.hidden = YES;
+    _supportCard.hidden = YES;
+    _versionSectionLabel.hidden = YES;
+    _ffCard.hidden = YES;
+    _authorizationLabel.hidden = YES;
+    _authorizationButton.hidden = YES;
+    _authorizationLabel.text = @"";
 
     _gameMissingStreak = 0;
     _pendingHUDEnableUntil = 0;
@@ -1054,7 +1076,7 @@ static void HomeKernelBootLog(NSString *line) {
     [_scrollView addSubview:_contentView];
 
     _homeTitleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _homeTitleLabel.text = @"FF · SUDO";
+    _homeTitleLabel.text = @"ESP";
     _homeTitleLabel.font = VNFont(40, UIFontWeightHeavy);
     _homeTitleLabel.textColor = VNText();
     [_contentView addSubview:_homeTitleLabel];
@@ -1631,6 +1653,84 @@ static void HomeKernelBootLog(NSString *line) {
     _scrollView.frame = self.view.bounds;
 
     if (_homeTitleLabel) {
+        {
+        CGFloat pad = 18.0f;
+        CGFloat cardW = MAX(0, width - pad * 2.0f);
+        CGFloat y = insets.top + 18.0f;
+        _homeTitleLabel.frame = CGRectMake(pad, y, cardW, 42.0f);
+        y = CGRectGetMaxY(_homeTitleLabel.frame) + 16.0f;
+
+        _actionSectionLabel.text = @"AIM";
+        _actionSectionLabel.hidden = NO;
+        _actionSectionLabel.frame = CGRectMake(pad + 2, y, cardW - 4, 20);
+        y = CGRectGetMaxY(_actionSectionLabel.frame) + 9.0f;
+
+        CGFloat toggleRowH = 52.0f;
+        CGFloat toggleSliderH = 76.0f;
+        _togglesCard.frame = CGRectMake(pad, y, cardW, toggleRowH * 4 + toggleSliderH);
+        CGFloat rowY = 0;
+        _aimbotLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
+        _aimbotSwitch.frame = CGRectMake(cardW - 71, rowY + 10, 51, 31);
+        rowY += toggleRowH;
+        _aimBehindWallLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
+        _aimBehindWallSwitch.frame = CGRectMake(cardW - 71, rowY + 10, 51, 31);
+        rowY += toggleRowH;
+        _silentAimLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
+        _silentAimSwitch.frame = CGRectMake(cardW - 71, rowY + 10, 51, 31);
+        rowY += toggleRowH;
+        _camLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
+        _camSwitch.frame = CGRectMake(cardW - 71, rowY + 10, 51, 31);
+        rowY += toggleRowH;
+        _camSlider.frame = CGRectMake(20, rowY + 20, cardW - 100, 30);
+        _camValueLabel.frame = CGRectMake(cardW - 64, rowY + 22, 48, 26);
+        y = CGRectGetMaxY(_togglesCard.frame) + 14.0f;
+
+        CGFloat espTitleH = 38.0f;
+        CGFloat espRowH = 50.0f;
+        CGFloat espSliderH = 76.0f;
+        _espCard.frame = CGRectMake(pad, y, cardW, espTitleH + espRowH * 6 + espSliderH);
+        _espCardTitle.frame = CGRectMake(20, 10, cardW - 40, 22);
+        _espLabel.frame = CGRectMake(20, espTitleH, cardW - 110, espRowH);
+        _espSwitch.frame = CGRectMake(cardW - 71, espTitleH + 9, 51, 31);
+        NSArray<UILabel *> *espLabels = @[_espBoxLabel, _espLineLabel, _espBoneLabel,
+                                          _espHealthLabel, _espCountLabel];
+        NSArray<UISwitch *> *espSwitches = @[_espBoxSwitch, _espLineSwitch, _espBoneSwitch,
+                                              _espHealthSwitch, _espCountSwitch];
+        CGFloat espY = espTitleH + espRowH;
+        for (NSUInteger i = 0; i < espLabels.count; i++) {
+            espLabels[i].frame = CGRectMake(20, espY, cardW - 110, espRowH);
+            espSwitches[i].frame = CGRectMake(cardW - 71, espY + 9, 51, 31);
+            espY += espRowH;
+        }
+        _espDistanceLimitLabel.frame = CGRectMake(20, espY, cardW - 90, 26);
+        _espDistanceLimitValueLabel.frame = CGRectMake(cardW - 64, espY, 48, 26);
+        _espDistanceLimitSlider.frame = CGRectMake(20, espY + 32, cardW - 40, 30);
+        y = CGRectGetMaxY(_espCard.frame) + 14.0f;
+
+        CGFloat fovH = 82.0f;
+        CGFloat segmentH = 90.0f;
+        _aimCard.frame = CGRectMake(pad, y, cardW, fovH + segmentH * 2);
+        _fovLabel.frame = CGRectMake(20, 14, 140, 24);
+        _fovValueLabel.frame = CGRectMake(cardW - 64, 14, 48, 24);
+        _fovSlider.frame = CGRectMake(20, 44, cardW - 40, 30);
+        _triggerLabel.frame = CGRectMake(20, fovH + 10, 140, 22);
+        _triggerSegment.frame = CGRectMake(20, fovH + 38, cardW - 40, 34);
+        _aimPosLabel.frame = CGRectMake(20, fovH + segmentH + 10, cardW - 40, 22);
+        _aimPosSegment.frame = CGRectMake(20, fovH + segmentH + 38, cardW - 40, 34);
+        y = CGRectGetMaxY(_aimCard.frame) + 14.0f;
+
+        _extraCard.frame = CGRectMake(pad, y, cardW, 62.0f);
+        _autoCleanLabel.frame = CGRectMake(20, 14, cardW - 100, 30);
+        CGSize autoCleanSwitchSize = _autoCleanSwitch.intrinsicContentSize;
+        _autoCleanSwitch.frame = CGRectMake(cardW - autoCleanSwitchSize.width - 20,
+                                            14, autoCleanSwitchSize.width, autoCleanSwitchSize.height);
+        y = CGRectGetMaxY(_extraCard.frame) + 18.0f + insets.bottom;
+
+        _contentView.frame = CGRectMake(0, 0, width, MAX(y, height));
+        _scrollView.contentSize = _contentView.bounds.size;
+        }
+        return;
+
         CGFloat xPad = 20.0f;
         CGFloat cardW = MAX(0, width - xPad * 2.0f);
         CGFloat y = insets.top + 28.0f;
@@ -2148,6 +2248,26 @@ static void HomeKernelBootLog(NSString *line) {
 
 - (BOOL)isGameRunning {
     return GameTargetIsRunning();
+}
+
+- (BOOL)isHubActive {
+    return IsHUDEnabled() || kernelBootActive();
+}
+
+- (void)toggleHubFromHome {
+    [self startButtonTapped:nil];
+}
+
+- (void)turnHubOffFromHome {
+    [self killAllTapped:nil];
+}
+
+- (NSString *)currentLogText {
+    return _logTextView.text ?: @"";
+}
+
+- (void)clearLogFromHome {
+    _logTextView.text = @"";
 }
 
 - (void)startPollingGameState {
