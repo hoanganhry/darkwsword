@@ -9,6 +9,7 @@
 #import "HUDHelper.h"
 #import "ESPPrefs.h"
 #import "KeepAlive.h"
+#import "../KernelBoot.h"
 
 @interface HomeSettingsTabViewController : UIViewController
 @end
@@ -172,7 +173,8 @@ static void ApplyHomeTabBarStyle(UITabBar *bar) {
 
 - (void)applicationDidBecomeActive:(UIApplication *)application {
     // KeepAlive must survive audio interruptions / media-server resets.
-    [[KeepAlive shared] start];
+    if (IsHUDEnabled() || kernelBootActive()) [[KeepAlive shared] start];
+    else [[KeepAlive shared] stop];
     dispatch_async(dispatch_get_main_queue(), ^{
         ESPPrefsSync();
         MDThemeLoadFromPrefs();
@@ -185,7 +187,8 @@ static void ApplyHomeTabBarStyle(UITabBar *bar) {
 
 - (void)applicationDidEnterBackground:(UIApplication *)application {
     // Re-assert silent audio + bg task so process is not jetsammed.
-    [[KeepAlive shared] start];
+    if (IsHUDEnabled() || kernelBootActive()) [[KeepAlive shared] start];
+    else [[KeepAlive shared] stop];
 }
 
 - (void)applicationWillTerminate:(UIApplication *)application {

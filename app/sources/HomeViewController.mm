@@ -2277,12 +2277,9 @@ static void HomeKernelBootLog(NSString *line) {
 - (void)startButtonTapped:(UIButton *)sender {
     (void)sender;
     if (!_unlocked) return;
-    BOOL hudOn = IsHUDEnabled();
+    BOOL hudOn = IsHUDEnabled() || kernelBootActive();
     if (hudOn) {
-        ++_hudRequestSerial;
-        _pendingHUDEnableUntil = 0;
-        SetHUDEnabled(NO);
-        [self refreshHUDState];
+        [self killAllTapped:nil];
         return;
     }
 
@@ -2338,6 +2335,7 @@ static void HomeKernelBootLog(NSString *line) {
     ESPPrefsSetBoolLive(@"AimBehindWall", NO);
 
     ESPSyncFromPrefs();
+    kernelBootStop();
 
     dispatch_async(dispatch_get_main_queue(), ^{
         [self.aimbotSwitch setOn:NO animated:YES];
@@ -2412,7 +2410,7 @@ static void HomeKernelBootLog(NSString *line) {
     GameOffsetsReload();
 
     BOOL gameIsRunning = [self isGameRunning];
-    BOOL hudIsEnabled = IsHUDEnabled();
+    BOOL hudIsEnabled = IsHUDEnabled() || kernelBootActive();
     _deviceReadyLabel.text = hudIsEnabled ? @"HUD đang hoạt động" : @"Sẵn sàng khởi tạo";
     _gameMissingStreak = gameIsRunning ? 0 : _gameMissingStreak + 1;
     BOOL gameIsAvailable = gameIsRunning || _gameMissingStreak < 8;
@@ -2425,7 +2423,7 @@ static void HomeKernelBootLog(NSString *line) {
         _statusLabel.text = @"Trạng thái · Game chưa chạy";
     }
 
-    if (!gameIsAvailable) {
+    if (!gameIsAvailable && !hudIsEnabled) {
         [_startButton setTitle:@"Open HUD" forState:UIControlStateNormal];
         _startButton.enabled = YES;
         _startButton.alpha = 1.0;

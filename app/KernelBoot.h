@@ -15,6 +15,8 @@ extern "C" {
 #endif
 void kernelBootStart(void);
 BOOL kernelBootReady(void);
+BOOL kernelBootActive(void);
+void kernelBootStop(void);
 #ifdef __cplusplus
 }
 #endif

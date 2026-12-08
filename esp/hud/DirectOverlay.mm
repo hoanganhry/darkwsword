@@ -84,6 +84,16 @@ int StartESPHost(void) {
     return 0;
 }
 
+void StopESPHost(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIWindow *window = g_espHostWindow;
+        g_espHostWindow = nil;
+        if (!window) return;
+        window.hidden = YES;
+        window.rootViewController = nil;
+    });
+}
+
 int StartDirectOverlay(void) {
     return StartESPHost();
 }
