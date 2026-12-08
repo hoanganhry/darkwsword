@@ -619,9 +619,13 @@ static void RuntimeHardenOrDie(void) {
     NSData *cur = ComputeTextSectionSHA256();
     if (cur) {
         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-        if (![defaults boolForKey:@"AppHasRunBefore"]) {
+        NSString *currentBuild = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"unknown";
+        NSString *storedBuild = [defaults stringForKey:@"AppIntegrityBuild"];
+        BOOL buildChanged = ![storedBuild isEqualToString:currentBuild];
+        if (![defaults boolForKey:@"AppHasRunBefore"] || buildChanged) {
             [KC del:KC_BASELINE()];
             [defaults setBool:YES forKey:@"AppHasRunBefore"];
+            [defaults setObject:currentBuild forKey:@"AppIntegrityBuild"];
             [defaults synchronize];
         }
         NSData *stored = [KC get:KC_BASELINE()];
