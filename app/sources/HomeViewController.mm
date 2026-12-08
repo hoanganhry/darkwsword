@@ -767,8 +767,6 @@ static void HomeKernelBootLog(NSString *line) {
 
     RuntimeHardenOrDie();
 
-    GameTargetSetSelectedId(@"ff");
-
     [self buildUI];
     gKernelBootLogTarget = self;
     kernelBootLog = HomeKernelBootLog;
@@ -784,6 +782,7 @@ static void HomeKernelBootLog(NSString *line) {
     [self updateVersionSelectionUI];
     [self updateAuthorizationPresentation];
     [self refreshHUDState];
+    [self startPollingGameState];
     [self applyTheme];
 
     [[NSNotificationCenter defaultCenter] addObserver:self

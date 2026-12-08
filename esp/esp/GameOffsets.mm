@@ -458,16 +458,29 @@ int GameTargetProcessPid(void) {
         pid_t p = ds_pid();
         if (p > 0) return p;
     }
-    const char *pName = GameTargetProcessName();
-    pid_t sysctlPid = GetGameProcesspidExact(pName);
-    if (sysctlPid > 0) {
-        static pid_t s_lastLogPid = -1;
-        if (sysctlPid != s_lastLogPid) {
-            s_lastLogPid = sysctlPid;
-            NSLog(@"[GameOffsets] Game '%s' detected via sysctl: PID=%d", pName, sysctlPid);
+    static const char *const ffNames[] = {
+        "FreeFire", "GarenaFreeFire", "Freefire", "freefire"
+    };
+    static const char *const ffMaxNames[] = {
+        "FreeFireMAX", "FreefireMAX", "freefiremax"
+    };
+    const char *const *processNames = GameTargetIsMax() ? ffMaxNames : ffNames;
+    size_t processNameCount = GameTargetIsMax()
+        ? sizeof(ffMaxNames) / sizeof(ffMaxNames[0])
+        : sizeof(ffNames) / sizeof(ffNames[0]);
+
+    for (size_t i = 0; i < processNameCount; i++) {
+        pid_t pid = GetGameProcesspidExact(processNames[i]);
+        if (pid > 0) {
+            static pid_t s_lastLogPid = -1;
+            if (pid != s_lastLogPid) {
+                s_lastLogPid = pid;
+                NSLog(@"[GameOffsets] Game '%s' detected via sysctl: PID=%d", processNames[i], pid);
+            }
+            return pid;
         }
     }
-    return sysctlPid;
+    return -1;
 }
 
 bool GameTargetIsRunning(void) {
