@@ -500,10 +500,6 @@ static NSString *DocPath(NSString *col, NSString *id_) {
 + (NSInteger)maintenance:(NSString **)msg;
 + (NSDictionary *)fetch:(NSString *)key;
 + (BOOL)patch:(NSString *)key devices:(NSArray<NSString *> *)devs acts:(NSInteger)acts;
-+ (NSInteger)verify:(NSString *)key;
-+ (void)saveKey:(NSString *)key;
-+ (NSString *)loadKey;
-+ (void)forgetKey;
 + (NSDate *)parseISO:(NSString *)s;
 @end
 
@@ -550,49 +546,11 @@ static NSString *DocPath(NSString *col, NSString *id_) {
 }
 
 + (BOOL)patch:(NSString *)key devices:(NSArray<NSString *> *)devs acts:(NSInteger)acts {
-    NSString *base = DocPath(FB_COLLECTION(), key.uppercaseString);
-    NSString *u = [base stringByAppendingString:
-        CAT3(OXR("?updateMask.fieldPaths=device_ids"),
-             OXR("&updateMask.fieldPaths=activations"),
-             OXR(""))];
-    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:u]];
-    req.HTTPMethod = OXR("PATCH");
-    [req setValue:OXR("application/json") forHTTPHeaderField:OXR("Content-Type")];
-    req.timeoutInterval = 15;
-
-    uint8_t nb[12]; CCRandomGenerateBytes(nb, 12);
-    NSMutableString *nonce = [NSMutableString string];
-    for (int i = 0; i < 12; i++) [nonce appendFormat:OXR("%02x"), nb[i]];
-    NSString *toSign = [NSString stringWithFormat:OXR("%@|%@|%ld"), key.uppercaseString, nonce, (long)acts];
-    NSData *sigKey = [OXR("vntool-req-sig-v3") dataUsingEncoding:NSUTF8StringEncoding];
-    NSData *sigMsg = [toSign dataUsingEncoding:NSUTF8StringEncoding];
-    uint8_t mac[CC_SHA256_DIGEST_LENGTH];
-    CCHmac(kCCHmacAlgSHA256, sigKey.bytes, sigKey.length, sigMsg.bytes, sigMsg.length, mac);
-    NSMutableString *sig = [NSMutableString string];
-    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [sig appendFormat:OXR("%02x"), mac[i]];
-
-    NSMutableArray *vals = [NSMutableArray array];
-    for (NSString *d in devs) [vals addObject:@{ OXR("stringValue"): d }];
-    NSDictionary *body = @{
-        OXR("fields"): @{
-            OXR("device_ids"):  @{ OXR("arrayValue"): @{ OXR("values"): vals } },
-            OXR("activations"): @{ OXR("integerValue"): [@(acts) stringValue] },
-            OXR("_nonce"):      @{ OXR("stringValue"): nonce },
-            OXR("_sig"):        @{ OXR("stringValue"): sig },
-        }
-    };
-    req.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
-
-    __block NSInteger code = 0;
-    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-    [[PinnedSession() dataTaskWithRequest:req
-        completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
-            if ([r isKindOfClass:[NSHTTPURLResponse class]])
-                code = [(NSHTTPURLResponse *)r statusCode];
-            dispatch_semaphore_signal(sem);
-        }] resume];
-    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 20*NSEC_PER_SEC));
-    return code == 200;
+    (void)key;
+    (void)devs;
+    (void)acts;
+    // Fail closed: client builds contain no shared signing key for license writes.
+    return NO;
 }
 
 + (NSDate *)parseISO:(NSString *)s {
