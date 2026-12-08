@@ -1,0 +1,77 @@
+name: Build MINHDUC
+
+on:
+  push:
+    branches: [ '**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Theos (with vendor submodules)
+        uses: actions/checkout@v4
+        with:
+          repository: theos/theos
+          path: theos
+          submodules: recursive
+
+      - name: Install iOS SDK
+        run: |
+          export THEOS="$GITHUB_WORKSPACE/theos"
+          mkdir -p "$THEOS/sdks"
+          # Tonwalter888/iOS-SDKs has SDKs as real files (no submodules) — works with plain clone
+          git clone --depth 1 https://github.com/Tonwalter888/iOS-SDKs.git /tmp/sdks
+          ls /tmp/sdks/
+          cp -R /tmp/sdks/iPhoneOS18.6.sdk "$THEOS/sdks/"
+          ls "$THEOS/sdks/"
+          echo "THEOS=$THEOS" >> $GITHUB_ENV
+
+      - name: Install ldid
+        run: brew install ldid
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          make -f Makefile.app clean || true
+          make -f Makefile.app package FINALPACKAGE=1 2>&1 | tail -80
+          echo "=== packages ==="
+          ls -la packages/
+          echo "=== find ipa ==="
+          find . -maxdepth 2 \( -name "*.ipa" -o -name "*.tipa" \) -type f -print -quit
+          test -n "$(find packages -maxdepth 1 -type f \( -name "*.ipa" -o -name "*.tipa" \) -print -quit)" || {
+            echo "The build completed without producing an IPA/TIPA in packages/"
+            exit 1
+          }
+
+      - name: Upload IPA (direct .ipa file, no zip)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MINHDUC.ipa
+          path: |
+            packages/*.ipa
+            packages/*.tipa
+          if-no-files-found: error
+
+      - name: Attach to latest release (direct .ipa download)
+        if: success()
+        run: |
+          TAG="latest-build"
+          # Theos may name the package .ipa or .tipa depending on config
+          IPA_FILE=$(find . -maxdepth 2 \( -name "*.ipa" -o -name "*.tipa" \) | head -1)
+          if [ -z "$IPA_FILE" ]; then
+            echo "No IPA/TIPA produced"; ls -la packages/ || true; exit 1
+          fi
+          echo "Attaching $IPA_FILE"
+          gh release upload "$TAG" "$IPA_FILE" --clobber --repo "$GITHUB_REPOSITORY" 2>/dev/null || \
+          gh release create "$TAG" "$IPA_FILE" --title "MINHDUC latest build" --notes "Auto build $(date -u +%Y-%m-%d_%H:%M) UTC — commit ${GITHUB_SHA::7}" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

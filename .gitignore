@@ -1,0 +1,27 @@
+.theos/
+packages/
+*.deb
+*.ipa
+build/
+.theos
+*.o
+*.d
+.DS_Store
+app/Font/*
+!app/Font/IMAGE.h
+JRMemory.framework/
+# Keep application artwork in Git so GitHub Actions can package a complete IPA.
+*.png
+*.webp
+!app/layout/Resources/*.png
+!app/layout/Resources/*.webp
+*.lnk
+*.ttf
+*.otf
+*.woff
+*.woff2
+*.zip
+*.tar
+*.tar.*
+.git/
+*.DS_Store
