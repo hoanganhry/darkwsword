@@ -21,14 +21,17 @@ jobs:
           path: theos
           submodules: recursive
 
+      - name: Checkout iOS SDK
+        uses: actions/checkout@v4
+        with:
+          repository: Tonwalter888/iOS-SDKs
+          path: ios-sdks
+
       - name: Install iOS SDK
         run: |
           export THEOS="$GITHUB_WORKSPACE/theos"
           mkdir -p "$THEOS/sdks"
-          # Tonwalter888/iOS-SDKs has SDKs as real files (no submodules) — works with plain clone
-          git clone --depth 1 https://github.com/Tonwalter888/iOS-SDKs.git /tmp/sdks
-          ls /tmp/sdks/
-          cp -R /tmp/sdks/iPhoneOS18.6.sdk "$THEOS/sdks/"
+          cp -R "$GITHUB_WORKSPACE/ios-sdks/iPhoneOS18.6.sdk" "$THEOS/sdks/"
           ls "$THEOS/sdks/"
           echo "THEOS=$THEOS" >> $GITHUB_ENV
 
