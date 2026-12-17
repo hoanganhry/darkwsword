@@ -35,7 +35,6 @@ static id hook_sendObjectWithReplySync_fd(id self, SEL _cmd, id msg, int *fd) {
     return (id)xpc_null_create();
 }
 
-
 static id hook_sendObjectWithReplySync_fd_logintty(id self, SEL _cmd, id msg, int *fd, BOOL logintty) {
     if (fd) *fd = -1;
     return (id)xpc_null_create();

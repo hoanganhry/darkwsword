@@ -14,11 +14,6 @@
 #import <SafariServices/SafariServices.h>
 #import <UIKit/UIKit.h>
 #import <Security/Security.h>
-#import <CommonCrypto/CommonCrypto.h>
-#import <CommonCrypto/CommonHMAC.h>
-#import <CommonCrypto/CommonKeyDerivation.h>
-#import <CommonCrypto/CommonCryptor.h>
-#import <CommonCrypto/CommonRandom.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <sys/sysctl.h>
 #import <sys/syscall.h>
@@ -31,7 +26,6 @@
 #import <mach-o/getsect.h>
 #import <objc/runtime.h>
 #import <unistd.h>
-#import <pthread.h>
 
 #ifndef oxorany_pchar
   #define oxorany_pchar(s) ((const char *)oxorany(s))
@@ -39,17 +33,10 @@
 
 #define OXR(s)         [NSString stringWithUTF8String:oxorany_pchar(s)]
 #define CAT2(a,b)      [NSString stringWithFormat:OXR("%@%@"),    (a),(b)]
-#define CAT3(a,b,c)    [NSString stringWithFormat:OXR("%@%@%@"),  (a),(b),(c)]
-#define CAT4(a,b,c,d)  [NSString stringWithFormat:OXR("%@%@%@%@"),(a),(b),(c),(d)]
-
-static volatile uint8_t _opaque_seed = 0xA5;
-#define DEAD_BRANCH(stmt)  do { volatile uint8_t v = _opaque_seed; \
-    if ((v ^ v) != 0) { stmt; } } while (0)
-#define ALWAYS_TRUE  ((((int)_opaque_seed) * ((int)_opaque_seed)) >= 0)
 
 static const CGFloat kMenuButtonSize = 56.0f;
 
-#pragma mark - Hoàng Xuân Tú iOS light theme
+#pragma mark - VN TOOL iOS light theme
 
 static UIColor *VNBg(void)       { return [UIColor colorWithRed:0.949 green:0.949 blue:0.969 alpha:1.0]; }
 static UIColor *VNCard(void)     { return [UIColor whiteColor]; }
@@ -87,110 +74,6 @@ static BOOL  JailbreakPathPresent(void);
 static void  CanaryCapture(void);
 static BOOL  CanarySwizzled(void);
 static NSData *ComputeTextSectionSHA256(void);
-
-static uint8_t  gSessionKM[64];
-static BOOL     gSessionKeyReady = NO;
-static pthread_once_t gOnce = PTHREAD_ONCE_INIT;
-
-static void _hkdfSha256(const void *ikm, size_t ikmLen,
-                        const void *salt, size_t saltLen,
-                        const void *info, size_t infoLen,
-                        uint8_t *out, size_t outLen) {
-    uint8_t prk[CC_SHA256_DIGEST_LENGTH];
-    CCHmac(kCCHmacAlgSHA256, salt, saltLen, ikm, ikmLen, prk);
-    uint8_t t[CC_SHA256_DIGEST_LENGTH]; size_t tLen = 0;
-    uint8_t ctr = 1; size_t off = 0;
-    while (off < outLen) {
-        CCHmacContext c;
-        CCHmacInit(&c, kCCHmacAlgSHA256, prk, sizeof(prk));
-        if (tLen) CCHmacUpdate(&c, t, tLen);
-        CCHmacUpdate(&c, info, infoLen);
-        CCHmacUpdate(&c, &ctr, 1);
-        CCHmacFinal(&c, t);
-        tLen = CC_SHA256_DIGEST_LENGTH;
-        size_t cp = MIN(tLen, outLen - off);
-        memcpy(out + off, t, cp);
-        off += cp; ctr++;
-    }
-    memset(prk, 0, sizeof(prk));
-    memset(t,   0, sizeof(t));
-}
-
-static void _initSessionKey(void) {
-    uint8_t seed[32];
-    CCRandomGenerateBytes(seed, sizeof(seed));
-    NSString *idfv = [[[UIDevice currentDevice] identifierForVendor] UUIDString] ?: @"x";
-    NSData   *idfvD = [idfv dataUsingEncoding:NSUTF8StringEncoding];
-    const char *info = "vntool.vault.session.v1";
-    _hkdfSha256(seed, sizeof(seed),
-                idfvD.bytes, idfvD.length,
-                info, strlen(info),
-                gSessionKM, sizeof(gSessionKM));
-    memset(seed, 0, sizeof(seed));
-    gSessionKeyReady = YES;
-}
-static void SessionKeyEnsure(void) { pthread_once(&gOnce, _initSessionKey); }
-
-static void SessionKeyReroll(void) {
-    uint8_t seed[32];
-    CCRandomGenerateBytes(seed, sizeof(seed));
-    NSString *idfv = [[[UIDevice currentDevice] identifierForVendor] UUIDString] ?: @"x";
-    NSData   *idfvD = [idfv dataUsingEncoding:NSUTF8StringEncoding];
-    const char *info = "vntool.vault.session.v1";
-    _hkdfSha256(seed, sizeof(seed),
-                idfvD.bytes, idfvD.length,
-                info, strlen(info),
-                gSessionKM, sizeof(gSessionKM));
-    memset(seed, 0, sizeof(seed));
-}
-
-static NSMutableData *VaultPut(NSString *s) {
-    SessionKeyEnsure();
-    NSData *raw = [s dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
-    uint8_t iv[kCCBlockSizeAES128];
-    CCRandomGenerateBytes(iv, sizeof(iv));
-    size_t outCap = raw.length + kCCBlockSizeAES128;
-    NSMutableData *ct = [NSMutableData dataWithLength:outCap];
-    size_t outLen = 0;
-    if (CCCrypt(kCCEncrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding,
-                gSessionKM, 32, iv,
-                raw.bytes, raw.length,
-                (uint8_t *)ct.mutableBytes, outCap, &outLen) != kCCSuccess) return nil;
-    ct.length = outLen;
-    NSMutableData *blob = [NSMutableData dataWithCapacity:sizeof(iv) + outLen + 32];
-    [blob appendBytes:iv length:sizeof(iv)];
-    [blob appendData:ct];
-    uint8_t tag[CC_SHA256_DIGEST_LENGTH];
-    CCHmac(kCCHmacAlgSHA256, gSessionKM + 32, 32, blob.bytes, blob.length, tag);
-    [blob appendBytes:tag length:sizeof(tag)];
-    memset((void *)ct.mutableBytes, 0, ct.length);
-    return blob;
-}
-
-static NSString *VaultGet(NSData *blob) {
-    if (!blob || blob.length < (kCCBlockSizeAES128 + CC_SHA256_DIGEST_LENGTH)) return nil;
-    SessionKeyEnsure();
-    const uint8_t *p = (const uint8_t *)blob.bytes;
-    size_t total = blob.length;
-    size_t ctLen = total - kCCBlockSizeAES128 - CC_SHA256_DIGEST_LENGTH;
-    uint8_t tag[CC_SHA256_DIGEST_LENGTH];
-    CCHmac(kCCHmacAlgSHA256, gSessionKM + 32, 32, p, kCCBlockSizeAES128 + ctLen, tag);
-    const uint8_t *recv = p + kCCBlockSizeAES128 + ctLen;
-    uint8_t diff = 0;
-    for (size_t i = 0; i < sizeof(tag); i++) diff |= tag[i] ^ recv[i];
-    if (diff != 0) return nil;
-    size_t outCap = ctLen + kCCBlockSizeAES128;
-    NSMutableData *pt = [NSMutableData dataWithLength:outCap];
-    size_t outLen = 0;
-    if (CCCrypt(kCCDecrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding,
-                gSessionKM, 32, p,
-                p + kCCBlockSizeAES128, ctLen,
-                (uint8_t *)pt.mutableBytes, outCap, &outLen) != kCCSuccess) return nil;
-    pt.length = outLen;
-    NSString *r = [[NSString alloc] initWithData:pt encoding:NSUTF8StringEncoding];
-    memset((void *)pt.mutableBytes, 0, pt.length);
-    return r;
-}
 
 typedef int (*ptrace_t)(int, pid_t, caddr_t, int);
 #define PT_DENY_ATTACH 31
@@ -332,323 +215,10 @@ static NSData *ComputeTextSectionSHA256(void) {
 }
 @end
 
-#pragma mark - EtM / HKDF / FP
-
-static NSData *HKDF(NSData *ikm, NSData *salt, NSData *info, size_t outLen) {
-    uint8_t prk[CC_SHA256_DIGEST_LENGTH];
-    CCHmac(kCCHmacAlgSHA256, salt.bytes, salt.length, ikm.bytes, ikm.length, prk);
-    NSMutableData *out = [NSMutableData data];
-    uint8_t T[CC_SHA256_DIGEST_LENGTH]; size_t Tlen = 0;
-    uint8_t ctr = 1;
-    while (out.length < outLen) {
-        CCHmacContext ctx;
-        CCHmacInit(&ctx, kCCHmacAlgSHA256, prk, sizeof(prk));
-        if (Tlen) CCHmacUpdate(&ctx, T, Tlen);
-        CCHmacUpdate(&ctx, info.bytes, info.length);
-        CCHmacUpdate(&ctx, &ctr, 1);
-        CCHmacFinal(&ctx, T);
-        Tlen = CC_SHA256_DIGEST_LENGTH;
-        [out appendBytes:T length:Tlen];
-        ctr++;
-    }
-    return [out subdataWithRange:NSMakeRange(0, outLen)];
-}
-
-static NSData *DeviceMasterKey(void) {
-    NSString *idfv = [[[UIDevice currentDevice] identifierForVendor] UUIDString] ?: OXR("fallback");
-    NSData *ikm  = [idfv dataUsingEncoding:NSUTF8StringEncoding];
-    NSData *salt = [OXR("vntool.kdf.salt.v3") dataUsingEncoding:NSUTF8StringEncoding];
-    NSData *info = [OXR("vntool.master.key.v3") dataUsingEncoding:NSUTF8StringEncoding];
-    return HKDF(ikm, salt, info, 64);
-}
-
-static NSData *EtM_Encrypt(NSData *plain) {
-    NSData *mk = DeviceMasterKey();
-    const void *encK = mk.bytes;
-    const void *macK = (const uint8_t *)mk.bytes + 32;
-    uint8_t iv[16]; CCRandomGenerateBytes(iv, 16);
-    size_t cap = plain.length + 32;
-    NSMutableData *ct = [NSMutableData dataWithLength:cap];
-    size_t moved = 0;
-    if (CCCrypt(kCCEncrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding,
-                encK, 32, iv, plain.bytes, plain.length,
-                (uint8_t *)ct.mutableBytes, cap, &moved) != kCCSuccess) return nil;
-    ct.length = moved;
-    NSMutableData *blob = [NSMutableData dataWithBytes:iv length:16];
-    [blob appendData:ct];
-    uint8_t mac[CC_SHA256_DIGEST_LENGTH];
-    CCHmac(kCCHmacAlgSHA256, macK, 32, blob.bytes, blob.length, mac);
-    [blob appendBytes:mac length:CC_SHA256_DIGEST_LENGTH];
-    return blob;
-}
-
-static NSData *EtM_Decrypt(NSData *blob) {
-    if (blob.length < 16 + 16 + CC_SHA256_DIGEST_LENGTH) return nil;
-    NSData *mk = DeviceMasterKey();
-    const void *encK = mk.bytes;
-    const void *macK = (const uint8_t *)mk.bytes + 32;
-    NSUInteger bodyLen = blob.length - CC_SHA256_DIGEST_LENGTH;
-    NSData *body = [blob subdataWithRange:NSMakeRange(0, bodyLen)];
-    const uint8_t *mac = (const uint8_t *)blob.bytes + bodyLen;
-    uint8_t expect[CC_SHA256_DIGEST_LENGTH];
-    CCHmac(kCCHmacAlgSHA256, macK, 32, body.bytes, body.length, expect);
-    uint8_t diff = 0;
-    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) diff |= (mac[i] ^ expect[i]);
-    if (diff) return nil;
-    const uint8_t *iv = (const uint8_t *)body.bytes;
-    NSData *ct = [body subdataWithRange:NSMakeRange(16, body.length - 16)];
-    size_t cap = ct.length + 16;
-    NSMutableData *pt = [NSMutableData dataWithLength:cap];
-    size_t moved = 0;
-    if (CCCrypt(kCCDecrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding,
-                encK, 32, iv, ct.bytes, ct.length,
-                (uint8_t *)pt.mutableBytes, cap, &moved) != kCCSuccess) return nil;
-    pt.length = moved;
-    return pt;
-}
-
-static NSString *DeviceFingerprint(void) {
-    NSString *idfv = [[[UIDevice currentDevice] identifierForVendor] UUIDString] ?: OXR("unknown");
-    NSData *key = [OXR("vntool-fp-v3") dataUsingEncoding:NSUTF8StringEncoding];
-    NSData *msg = [idfv dataUsingEncoding:NSUTF8StringEncoding];
-    uint8_t mac[CC_SHA256_DIGEST_LENGTH];
-    CCHmac(kCCHmacAlgSHA256, key.bytes, key.length, msg.bytes, msg.length, mac);
-    NSMutableString *h = [NSMutableString stringWithCapacity:64];
-    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [h appendFormat:OXR("%02x"), mac[i]];
-    return h;
-}
-
-#pragma mark - Pinned URL Session
-
-@interface PinnedDelegate : NSObject <NSURLSessionDelegate>
-+ (instancetype)shared;
-@end
-
-@implementation PinnedDelegate
-+ (instancetype)shared {
-    static PinnedDelegate *s; static dispatch_once_t o;
-    dispatch_once(&o, ^{ s = [PinnedDelegate new]; });
-    return s;
-}
-- (NSSet<NSData *> *)pinnedSPKIHashes {
-    return [NSSet set];
-}
-- (void)URLSession:(NSURLSession *)s
-didReceiveChallenge:(NSURLAuthenticationChallenge *)ch
- completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))cb {
-    SecTrustRef trust = ch.protectionSpace.serverTrust;
-    if (!trust) { cb(NSURLSessionAuthChallengePerformDefaultHandling, nil); return; }
-    NSSet<NSData *> *pins = [self pinnedSPKIHashes];
-    if (pins.count == 0) {
-        cb(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:trust]);
-        return;
-    }
-    SecTrustResultType r;
-    if (SecTrustEvaluate(trust, &r) != errSecSuccess) {
-        cb(NSURLSessionAuthChallengeCancelAuthenticationChallenge, nil); return;
-    }
-    CFIndex cnt = SecTrustGetCertificateCount(trust);
-    for (CFIndex i = 0; i < cnt; i++) {
-        SecCertificateRef c = SecTrustGetCertificateAtIndex(trust, i);
-        NSData *d = (__bridge_transfer NSData *)SecCertificateCopyData(c);
-        uint8_t h[CC_SHA256_DIGEST_LENGTH];
-        CC_SHA256(d.bytes, (CC_LONG)d.length, h);
-        NSData *hh = [NSData dataWithBytes:h length:CC_SHA256_DIGEST_LENGTH];
-        if ([pins containsObject:hh]) {
-            cb(NSURLSessionAuthChallengeUseCredential, [NSURLCredential credentialForTrust:trust]);
-            return;
-        }
-    }
-    cb(NSURLSessionAuthChallengeCancelAuthenticationChallenge, nil);
-}
-@end
-
-static NSURLSession *PinnedSession(void) {
-    static NSURLSession *s; static dispatch_once_t o;
-    dispatch_once(&o, ^{
-        NSURLSessionConfiguration *c = [NSURLSessionConfiguration ephemeralSessionConfiguration];
-        c.timeoutIntervalForRequest = 15;
-        c.timeoutIntervalForResource = 20;
-        s = [NSURLSession sessionWithConfiguration:c
-                                          delegate:[PinnedDelegate shared]
-                                     delegateQueue:nil];
-    });
-    return s;
-}
-
-#pragma mark - Firestore paths
-
-static NSString *FB_PROJECT(void)      { return CAT3(OXR("vntool"), OXR("-"), OXR("license")); }
-static NSString *FB_COLLECTION(void)   { return CAT2(OXR("licen"), OXR("ses")); }
 static NSString *UD_LANG(void)         { return CAT2(OXR("vntool_"), OXR("lang")); }
-static NSString *KC_KEY(void)          { return CAT2(OXR("VN_LIC_"), OXR("V3")); }
 static NSString *KC_BASELINE(void)     { return CAT2(OXR("VN_INTG_"), OXR("V3")); }
 
-static NSString *FirestoreBase(void) {
-    return CAT4(OXR("https://"), OXR("firestore."), OXR("googleapis.com"), OXR("/v1"));
-}
-static NSString *DocPath(NSString *col, NSString *id_) {
-    return [NSString stringWithFormat:
-        CAT4(OXR("%@/projects/"), OXR("%@/databases/"), OXR("(default)/documents/"), OXR("%@/%@")),
-        FirestoreBase(), FB_PROJECT(), col, id_];
-}
-
-#pragma mark - LicenseGate
-
-@interface LicenseGate : NSObject
-+ (NSDictionary *)getJSON:(NSString *)url status:(NSInteger *)code;
-+ (NSInteger)maintenance:(NSString **)msg;
-+ (NSDictionary *)fetch:(NSString *)key;
-+ (BOOL)patch:(NSString *)key devices:(NSArray<NSString *> *)devs acts:(NSInteger)acts;
-+ (NSInteger)verify:(NSString *)key;
-+ (void)saveKey:(NSString *)key;
-+ (NSString *)loadKey;
-+ (void)forgetKey;
-+ (NSDate *)parseISO:(NSString *)s;
-@end
-
-@implementation LicenseGate
-
-+ (NSDictionary *)getJSON:(NSString *)urlStr status:(NSInteger *)outCode {
-    NSURL *url = [NSURL URLWithString:urlStr];
-    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
-    req.timeoutInterval = 15;
-    __block NSData *data = nil; __block NSInteger code = 0;
-    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-    [[PinnedSession() dataTaskWithRequest:req
-        completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
-            data = d;
-            if ([r isKindOfClass:[NSHTTPURLResponse class]])
-                code = [(NSHTTPURLResponse *)r statusCode];
-            dispatch_semaphore_signal(sem);
-        }] resume];
-    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 20*NSEC_PER_SEC));
-    if (outCode) *outCode = code;
-    if (!data) return nil;
-    id j = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-    DEAD_BRANCH(NSLog(OXR("vault=%p"), &gSessionKM));
-    return [j isKindOfClass:[NSDictionary class]] ? j : nil;
-}
-
-+ (NSInteger)maintenance:(NSString **)outMsg {
-    NSString *u = DocPath(CAT2(OXR("syst"), OXR("em")), OXR("maintenance"));
-    NSInteger code = 0;
-    NSDictionary *j = [self getJSON:u status:&code];
-    if (!j || code != 200) return -1;
-    NSDictionary *f = j[OXR("fields")];
-    BOOL en = [f[OXR("enabled")][OXR("booleanValue")] boolValue];
-    if (outMsg) *outMsg = f[OXR("message")][OXR("stringValue")] ?: @"";
-    return en ? 1 : 0;
-}
-
-+ (NSDictionary *)fetch:(NSString *)key {
-    NSString *u = DocPath(FB_COLLECTION(), key.uppercaseString);
-    NSInteger code = 0;
-    NSDictionary *j = [self getJSON:u status:&code];
-    if (!j || j[OXR("error")]) return nil;
-    return j[OXR("fields")];
-}
-
-+ (BOOL)patch:(NSString *)key devices:(NSArray<NSString *> *)devs acts:(NSInteger)acts {
-    NSString *base = DocPath(FB_COLLECTION(), key.uppercaseString);
-    NSString *u = [base stringByAppendingString:
-        CAT3(OXR("?updateMask.fieldPaths=device_ids"),
-             OXR("&updateMask.fieldPaths=activations"),
-             OXR(""))];
-    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:u]];
-    req.HTTPMethod = OXR("PATCH");
-    [req setValue:OXR("application/json") forHTTPHeaderField:OXR("Content-Type")];
-    req.timeoutInterval = 15;
-
-    uint8_t nb[12]; CCRandomGenerateBytes(nb, 12);
-    NSMutableString *nonce = [NSMutableString string];
-    for (int i = 0; i < 12; i++) [nonce appendFormat:OXR("%02x"), nb[i]];
-    NSString *toSign = [NSString stringWithFormat:OXR("%@|%@|%ld"), key.uppercaseString, nonce, (long)acts];
-    NSData *sigKey = [OXR("vntool-req-sig-v3") dataUsingEncoding:NSUTF8StringEncoding];
-    NSData *sigMsg = [toSign dataUsingEncoding:NSUTF8StringEncoding];
-    uint8_t mac[CC_SHA256_DIGEST_LENGTH];
-    CCHmac(kCCHmacAlgSHA256, sigKey.bytes, sigKey.length, sigMsg.bytes, sigMsg.length, mac);
-    NSMutableString *sig = [NSMutableString string];
-    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [sig appendFormat:OXR("%02x"), mac[i]];
-
-    NSMutableArray *vals = [NSMutableArray array];
-    for (NSString *d in devs) [vals addObject:@{ OXR("stringValue"): d }];
-    NSDictionary *body = @{
-        OXR("fields"): @{
-            OXR("device_ids"):  @{ OXR("arrayValue"): @{ OXR("values"): vals } },
-            OXR("activations"): @{ OXR("integerValue"): [@(acts) stringValue] },
-            OXR("_nonce"):      @{ OXR("stringValue"): nonce },
-            OXR("_sig"):        @{ OXR("stringValue"): sig },
-        }
-    };
-    req.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
-
-    __block NSInteger code = 0;
-    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-    [[PinnedSession() dataTaskWithRequest:req
-        completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
-            if ([r isKindOfClass:[NSHTTPURLResponse class]])
-                code = [(NSHTTPURLResponse *)r statusCode];
-            dispatch_semaphore_signal(sem);
-        }] resume];
-    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 20*NSEC_PER_SEC));
-    return code == 200;
-}
-
-+ (NSDate *)parseISO:(NSString *)s {
-    if (!s.length) return nil;
-    NSISO8601DateFormatter *f = [NSISO8601DateFormatter new];
-    f.formatOptions = NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithFractionalSeconds;
-    NSDate *d = [f dateFromString:s]; if (d) return d;
-    f.formatOptions = NSISO8601DateFormatWithInternetDateTime;
-    return [f dateFromString:s];
-}
-
-+ (NSInteger)verify:(NSString *)key {
-    if (CanarySwizzled()) return 4;
-    NSDictionary *f = [self fetch:key];
-    if (!f) return 1;
-    NSString *status = f[OXR("status")][OXR("stringValue")];
-    if (![status isEqualToString:OXR("active")]) return 2;
-    NSString *exp = f[OXR("expires_at")][OXR("timestampValue")] ?: f[OXR("expires_at")][OXR("stringValue")];
-    if (exp) {
-        NSDate *d = [self parseISO:exp];
-        if (d && [d timeIntervalSinceNow] < 0) return 2;
-    }
-    NSInteger maxA = [f[OXR("max_activations")][OXR("integerValue")] integerValue];
-    NSInteger cur  = [f[OXR("activations")][OXR("integerValue")] integerValue];
-    NSArray *vs = f[OXR("device_ids")][OXR("arrayValue")][OXR("values")];
-    NSMutableArray<NSString *> *devs = [NSMutableArray array];
-    for (NSDictionary *v in vs) {
-        NSString *s = v[OXR("stringValue")];
-        if (s) [devs addObject:s];
-    }
-    NSString *me = DeviceFingerprint();
-    if ([devs containsObject:me]) return 0;
-    if (maxA > 0 && cur >= maxA) return 3;
-    [devs addObject:me];
-    return [self patch:key devices:devs acts:cur+1] ? 0 : 4;
-}
-
-+ (void)saveKey:(NSString *)key {
-    NSData *plain = [key dataUsingEncoding:NSUTF8StringEncoding];
-    NSData *blob = EtM_Encrypt(plain);
-    if (blob) [KC set:blob forKey:KC_KEY()];
-}
-+ (NSString *)loadKey {
-    NSData *blob = [KC get:KC_KEY()];
-    if (!blob) return nil;
-    NSData *plain = EtM_Decrypt(blob);
-    if (!plain) return nil;
-    return [[NSString alloc] initWithData:plain encoding:NSUTF8StringEncoding];
-}
-+ (void)forgetKey { [KC del:KC_KEY()]; }
-@end
-
-#pragma mark - Runtime harden
-
 static void RuntimeHardenOrDie(void) {
-    SessionKeyEnsure();
     HardenAntiDebug();
     CanaryCapture();
 
@@ -765,12 +335,7 @@ static void RuntimeHardenOrDie(void) {
 @property (nonatomic, assign) CFTimeInterval pendingHUDEnableUntil;
 @property (nonatomic, assign) NSInteger hudRequestSerial;
 
-// License gate
-@property (nonatomic, strong) UIView *gateOverlay;
-@property (nonatomic, strong) UIActivityIndicatorView *gateSpinner;
-@property (nonatomic, strong) UILabel *gateLabel;
 @property (nonatomic, assign) BOOL unlocked;
-@property (nonatomic, strong) NSMutableData *vaultedKey;
 @end
 
 @implementation HomeViewController
@@ -783,39 +348,28 @@ static void RuntimeHardenOrDie(void) {
     [super viewDidLoad];
 
     RuntimeHardenOrDie();
+    [KC del:CAT2(OXR("VN_LIC_"), OXR("V3"))];
 
     GameTargetSetSelectedId(@"ff");
 
     [self buildUI];
-    [self buildGateOverlay];
-
-    _scrollView.hidden = YES;
-    _settingsBtn.hidden = YES;
-    [self showGateMessage:[self isVi] ? OXR("Đang kiểm tra…") : OXR("Checking…")];
 
     _gameMissingStreak = 0;
     _pendingHUDEnableUntil = 0;
     _hudRequestSerial = 0;
-    _unlocked = NO;
+    _unlocked = YES;
 
     GameOffsetsReload();
     [self updateVersionSelectionUI];
     [self updateAuthorizationPresentation];
     [self refreshHUDState];
+    [self startPollingGameState];
     [self applyTheme];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(appBecameActive)
                                                  name:UIApplicationDidBecomeActiveNotification
                                                object:nil];
-    [[NSNotificationCenter defaultCenter] addObserver:self
-                                             selector:@selector(appResignedActive)
-                                                 name:UIApplicationWillResignActiveNotification
-                                               object:nil];
-
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.2*NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{ [self runGate]; });
-
     [self schedulePeriodicHardenCheck];
 }
 
@@ -989,31 +543,15 @@ static void RuntimeHardenOrDie(void) {
     return b;
 }
 
-- (void)beginAuthorization { [self updateAuthorizationPresentation]; [self refreshHUDState]; }
-- (void)retryAuthorization:(id)sender { (void)sender; [self beginAuthorization]; }
-- (void)revokeAuthorization {
-    SetHUDEnabled(NO);
-    [self updateAuthorizationPresentation];
-    [self refreshHUDState];
-}
-
 - (void)updateAuthorizationPresentation {
     if (!self.isViewLoaded) return;
-    if (_unlocked) {
-        _authorizationLabel.text = @"Đã kích hoạt";
-        [_authorizationButton setTitle:@"Unlocked" forState:UIControlStateNormal];
-        _authorizationButton.enabled = NO;
-        _licenseValueLabel.text = @"Active";
-        _authValueLabel.text = @"Hoạt động";
-        _authValueLabel.textColor = VNAccent();
-    } else {
-        _authorizationLabel.text = @"Chưa kích hoạt";
-        [_authorizationButton setTitle:@"Locked" forState:UIControlStateNormal];
-        _authorizationButton.enabled = NO;
-        _licenseValueLabel.text = @"—";
-        _authValueLabel.text = @"—";
-        _authValueLabel.textColor = VNMuted();
-    }
+    BOOL vi = [self isVi];
+    _authorizationLabel.text = vi ? @"Không cần key" : @"No key required";
+    [_authorizationButton setTitle:vi ? @"Sẵn sàng" : @"Ready" forState:UIControlStateNormal];
+    _authorizationButton.enabled = NO;
+    _licenseValueLabel.text = vi ? @"Không yêu cầu license" : @"No license required";
+    _authValueLabel.text = vi ? @"Sẵn sàng" : @"Ready";
+    _authValueLabel.textColor = VNAccent();
     _authorizationLabel.textColor = VNText();
     _autoCleanSwitch.enabled = YES;
     _autoCleanLabel.alpha = 1.0;
@@ -1361,11 +899,11 @@ static void RuntimeHardenOrDie(void) {
     [_openGameButton addTarget:self action:@selector(openGameTapped:) forControlEvents:UIControlEventTouchUpInside];
     [_statusCard addSubview:_openGameButton];
 
-    // License + auth
+    // Access status
     _licenseCard = [self makeCard];
     [_contentView addSubview:_licenseCard];
     _licenseTitleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _licenseTitleLabel.text = @"Giấy phép";
+    _licenseTitleLabel.text = @"Kích hoạt";
     _licenseTitleLabel.font = VNFont(13, UIFontWeightBold);
     _licenseTitleLabel.textColor = VNMuted();
     [_licenseCard addSubview:_licenseTitleLabel];
@@ -1444,78 +982,9 @@ static void RuntimeHardenOrDie(void) {
     _authorizationButton = [UIButton buttonWithType:UIButtonTypeSystem];
     _authorizationButton.titleLabel.font = VNFont(14, UIFontWeightBold);
     [_authorizationButton setTitleColor:VNAccent() forState:UIControlStateNormal];
-    [_authorizationButton addTarget:self action:@selector(retryAuthorization:) forControlEvents:UIControlEventTouchUpInside];
     [_extraCard addSubview:_authorizationButton];
 
     [self applyTheme];
-}
-
-#pragma mark - Gate overlay
-
-- (void)buildGateOverlay {
-    _gateOverlay = [[UIView alloc] initWithFrame:self.view.bounds];
-    _gateOverlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _gateOverlay.backgroundColor = VNBg();
-    UIActivityIndicatorViewStyle spinnerStyle;
-    if (@available(iOS 13.0, *)) spinnerStyle = UIActivityIndicatorViewStyleLarge;
-    else spinnerStyle = UIActivityIndicatorViewStyleWhiteLarge;
-    _gateSpinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:spinnerStyle];
-    _gateSpinner.color = VNAccent();
-    [_gateSpinner startAnimating];
-    [_gateOverlay addSubview:_gateSpinner];
-    _gateLabel = [[UILabel alloc] init];
-    _gateLabel.textColor = VNText();
-    _gateLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
-    _gateLabel.textAlignment = NSTextAlignmentCenter;
-    _gateLabel.numberOfLines = 0;
-    [_gateOverlay addSubview:_gateLabel];
-    [self.view addSubview:_gateOverlay];
-}
-
-- (void)showGateMessage:(NSString *)t {
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self showGateMessage:t]; });
-        return;
-    }
-    _gateLabel.text = t ?: @"";
-    [self.view setNeedsLayout];
-}
-
-- (void)presentSafely:(UIViewController *)vc {
-    if (!vc) return;
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self presentSafely:vc]; });
-        return;
-    }
-    if (!self.isViewLoaded || !self.view.window) {
-        __weak __typeof(self) ws = self;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            __strong __typeof(ws) ss = ws;
-            [ss presentSafely:vc];
-        });
-        return;
-    }
-    UIViewController *top = self;
-    while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) {
-        top = top.presentedViewController;
-    }
-    if (top.presentedViewController && top.presentedViewController.isBeingDismissed) {
-        __weak __typeof(self) ws = self;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            __strong __typeof(ws) ss = ws;
-            [ss presentSafely:vc];
-        });
-        return;
-    }
-    if ([top isKindOfClass:[UIAlertController class]]) {
-        __weak __typeof(self) ws = self;
-        [top dismissViewControllerAnimated:NO completion:^{
-            __strong __typeof(ws) ss = ws;
-            [ss presentSafely:vc];
-        }];
-        return;
-    }
-    [top presentViewController:vc animated:YES completion:nil];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -1664,155 +1133,6 @@ static void RuntimeHardenOrDie(void) {
     _contentView.frame = CGRectMake(0, 0, contentW, MAX(y, height));
     _scrollView.contentSize = _contentView.bounds.size;
 
-    // Gate overlay
-    _gateOverlay.frame = self.view.bounds;
-    CGFloat cy = self.view.bounds.size.height/2;
-    _gateSpinner.center = CGPointMake(self.view.bounds.size.width/2, cy - 20);
-    _gateLabel.frame = CGRectMake(24, cy + 12, self.view.bounds.size.width - 48, 60);
-}
-
-#pragma mark - Gate flow
-
-- (void)runGate {
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self runGate]; });
-        return;
-    }
-    if (![[NSUserDefaults standardUserDefaults] stringForKey:UD_LANG()]) {
-        [[NSUserDefaults standardUserDefaults] setObject:OXR("vi") forKey:UD_LANG()];
-    }
-    [self unlock:@""];
-}
-
-- (void)afterMaintenance {
-    if (![[NSUserDefaults standardUserDefaults] stringForKey:UD_LANG()]) {
-        [self pickLanguageThen:^{ [self tryAutoLogin]; }];
-    } else {
-        [self tryAutoLogin];
-    }
-}
-
-- (void)tryAutoLogin {
-    [self unlock:@""];
-}
-
-- (void)promptKey {
-    [self unlock:@""];
-}
-
-- (void)showKeyError:(NSInteger)r {
-    BOOL vi = [self isVi];
-    NSString *m;
-    switch (r) {
-        case 1: m = vi ? OXR("Key không tồn tại.") : OXR("Key does not exist."); break;
-        case 2: m = vi ? OXR("Key đã bị thu hồi hoặc hết hạn.") : OXR("Key revoked or expired."); break;
-        case 3: m = vi ? OXR("Key đã vượt số máy cho phép.") : OXR("Device limit exceeded."); break;
-        case 4: m = vi ? OXR("Không kết nối được server.") : OXR("Server connection failed."); break;
-        default: m = vi ? OXR("Key không hợp lệ.") : OXR("Invalid key.");
-    }
-    UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:(vi?OXR("Sai key"):OXR("Wrong key")) message:m
-        preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:(vi?OXR("Thử lại"):OXR("Retry"))
-        style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self promptKey]; }]];
-    [ac addAction:[UIAlertAction actionWithTitle:(vi?OXR("Thoát"):OXR("Exit"))
-        style:UIAlertActionStyleCancel handler:^(UIAlertAction *a){ exit(0); }]];
-    [self presentSafely:ac];
-}
-
-- (void)pickLanguageThen:(void(^)(void))next {
-    UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:OXR("🌐 Ngôn ngữ / Language")
-        message:OXR("Chọn ngôn ngữ / Choose language")
-        preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:OXR("🇻🇳  Tiếng Việt")
-        style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){
-            [[NSUserDefaults standardUserDefaults] setObject:OXR("vi") forKey:UD_LANG()]; if (next) next();
-        }]];
-    [ac addAction:[UIAlertAction actionWithTitle:OXR("🇺🇸  English")
-        style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){
-            [[NSUserDefaults standardUserDefaults] setObject:OXR("en") forKey:UD_LANG()]; if (next) next();
-        }]];
-    [self presentSafely:ac];
-}
-
-- (void)showMaintenance:(NSString *)msg {
-    BOOL vi = [self isVi];
-    UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:(vi?OXR("🛠 Bảo trì"):OXR("🛠 Maintenance"))
-        message:(msg.length ? msg : (vi ? OXR("Server đang bảo trì.") : OXR("Server is under maintenance.")))
-        preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:OXR("OK")
-        style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ exit(0); }]];
-    [self presentSafely:ac];
-}
-
-- (void)showExpiryFor:(NSString *)key {
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSDictionary *f = [LicenseGate fetch:key];
-        NSString *iso = f[OXR("expires_at")][OXR("timestampValue")] ?: f[OXR("expires_at")][OXR("stringValue")];
-        if (!iso.length) return;
-        NSDate *exp = [LicenseGate parseISO:iso];
-        if (!exp) return;
-        NSTimeInterval s = [exp timeIntervalSinceNow];
-        if (s <= 0) return;
-        long days = (long)(s/86400);
-        long h = (long)((s - days*86400)/3600);
-        long m = (long)((s - days*86400 - h*3600)/60);
-        BOOL vi = [self isVi];
-        NSString *timeStr = days > 0
-            ? (vi ? [NSString stringWithFormat:OXR("%ld ngày %02ld giờ %02ld phút"), days,h,m]
-                  : [NSString stringWithFormat:OXR("%ld days %02ldh %02ldm"), days,h,m])
-            : (vi ? [NSString stringWithFormat:OXR("%02ld giờ %02ld phút"), h,m]
-                  : [NSString stringWithFormat:OXR("%02ldh %02ldm"), h,m]);
-        NSDateFormatter *df = [NSDateFormatter new];
-        df.dateFormat = OXR("dd/MM/yyyy HH:mm");
-        NSString *expStr = [df stringFromDate:exp];
-        NSString *title = vi ? OXR("🔑 Key của bạn") : OXR("🔑 Your License");
-        NSString *msg = vi
-            ? [NSString stringWithFormat:OXR("Còn lại: %@\nHết hạn: %@"), timeStr, expStr]
-            : [NSString stringWithFormat:OXR("Remaining: %@\nExpires: %@"), timeStr, expStr];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            UIAlertController *ac = [UIAlertController
-                alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
-            [ac addAction:[UIAlertAction actionWithTitle:OXR("OK") style:UIAlertActionStyleDefault handler:nil]];
-            [self presentSafely:ac];
-        });
-    });
-}
-
-- (void)unlock:(NSString *)verifiedKey {
-    _unlocked = YES;
-    self.vaultedKey = verifiedKey.length > 0 ? VaultPut(verifiedKey) : nil;
-
-    _scrollView.hidden = NO;
-    _settingsBtn.hidden = NO;
-
-    UIView *gateOverlay = self->_gateOverlay;
-    [UIView animateWithDuration:0.25 animations:^{
-        gateOverlay.alpha = 0;
-    } completion:^(BOOL fin){
-        [gateOverlay removeFromSuperview];
-        if (self->_gateOverlay == gateOverlay) self->_gateOverlay = nil;
-    }];
-
-    [self updateAuthorizationPresentation];
-    [self refreshHUDState];
-    [self startPollingGameState];
-}
-
-- (void)startMaintenancePolling {
-    __weak __typeof(self) ws = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(60*NSEC_PER_SEC)),
-        dispatch_get_global_queue(QOS_CLASS_BACKGROUND, 0), ^{
-        __typeof(self) ss = ws; if (!ss) return;
-        NSString *msg = nil;
-        if ([LicenseGate maintenance:&msg] == 1) {
-            dispatch_async(dispatch_get_main_queue(), ^{ [ss showMaintenance:msg]; });
-            return;
-        }
-        [ss startMaintenancePolling];
-    });
 }
 
 #pragma mark - Version selection
@@ -1833,16 +1153,6 @@ static void RuntimeHardenOrDie(void) {
     [self applyTheme];
     [self updateVersionSelectionUI];
     [self refreshHUDState];
-}
-
-- (void)appResignedActive {
-    if (self.vaultedKey) {
-        NSString *plain = VaultGet(self.vaultedKey);
-        if (plain) {
-            SessionKeyReroll();
-            self.vaultedKey = VaultPut(plain);
-        }
-    }
 }
 
 #pragma mark - HUD / game
