@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +37,7 @@ jobs:
 
       - name: Build
         run: |
+          set -o pipefail
           cd "$GITHUB_WORKSPACE"
           make -f Makefile.app clean || true
           make -f Makefile.app package FINALPACKAGE=1 2>&1 | tail -80
