@@ -1681,7 +1681,7 @@ static void RuntimeHardenOrDie(void) {
     if (![[NSUserDefaults standardUserDefaults] stringForKey:UD_LANG()]) {
         [[NSUserDefaults standardUserDefaults] setObject:OXR("vi") forKey:UD_LANG()];
     }
-    [self unlock:@""]; 
+    [self unlock:@""];
 }
 
 - (void)afterMaintenance {
