@@ -1783,16 +1783,17 @@ static void RuntimeHardenOrDie(void) {
 
 - (void)unlock:(NSString *)verifiedKey {
     _unlocked = YES;
-    self.vaultedKey = VaultPut(verifiedKey);
+    self.vaultedKey = verifiedKey.length > 0 ? VaultPut(verifiedKey) : nil;
 
     _scrollView.hidden = NO;
     _settingsBtn.hidden = NO;
 
+    UIView *gateOverlay = self->_gateOverlay;
     [UIView animateWithDuration:0.25 animations:^{
-        self->_gateOverlay.alpha = 0;
+        gateOverlay.alpha = 0;
     } completion:^(BOOL fin){
-        [self->_gateOverlay removeFromSuperview];
-        self->_gateOverlay = nil;
+        [gateOverlay removeFromSuperview];
+        if (self->_gateOverlay == gateOverlay) self->_gateOverlay = nil;
     }];
 
     [self updateAuthorizationPresentation];
