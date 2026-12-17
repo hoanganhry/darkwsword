@@ -6,12 +6,12 @@
 
 static const void *kDevSocialURLKey = &kDevSocialURLKey;
 
-// ============ VN TOOL profile ============
-static NSString *const kDevName    = @"VN TOOL";
+// ============ Hoàng Xuân Tú profile ============
+static NSString *const kDevName    = @"Hoàng Xuân Tú";
 static NSString *const kDevTagline = @"Free Fire iOS Companion";
 static NSString *const kDevTelegram = @"https://t.me/vntool";
 
-#pragma mark - VN TOOL iOS light theme (khớp HomeViewController)
+#pragma mark - Hoàng Xuân Tú iOS light theme (khớp HomeViewController)
 
 static UIColor *VNBg(void)       { return [UIColor colorWithRed:0.949 green:0.949 blue:0.969 alpha:1.0]; }
 static UIColor *VNCard(void)     { return [UIColor whiteColor]; }
@@ -92,13 +92,13 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
 
     // Header
     _titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _titleLabel.text = @"VN TOOL";
+    _titleLabel.text = @"Hoàng Xuân Tú";
     _titleLabel.font = VNFont(30, UIFontWeightHeavy);
     _titleLabel.textColor = VNText();
     [_content addSubview:_titleLabel];
 
     _subtitleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _subtitleLabel.text = @"Developed by VN Team";
+    _subtitleLabel.text = @"Developed by Hoàng Xuân Tú";
     _subtitleLabel.font = VNFont(13, UIFontWeightMedium);
     _subtitleLabel.textColor = VNMuted();
     [_content addSubview:_subtitleLabel];
@@ -161,7 +161,7 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
     _telegramBtn.layer.cornerRadius = 12;
     _telegramBtn.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
     _telegramBtn.titleLabel.font = VNFont(17, UIFontWeightSemibold);
-    [_telegramBtn setTitle:@"  Telegram · @vntool" forState:UIControlStateNormal];
+    [_telegramBtn setTitle:@"  Telegram · Hoàng Xuân Tú" forState:UIControlStateNormal];
     [_telegramBtn setTitleColor:VNText() forState:UIControlStateNormal];
     _telegramBtn.tintColor = VNAccent();
     if (@available(iOS 13.0, *)) {
@@ -224,7 +224,7 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
     [_content addSubview:_footerCard];
 
     _footerLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _footerLabel.text = @"© 2025 VN TOOL · All rights reserved";
+    _footerLabel.text = @"© 2025 Hoàng Xuân Tú · All rights reserved";
     _footerLabel.font = VNFont(12, UIFontWeightMedium);
     _footerLabel.textColor = VNMuted();
     _footerLabel.textAlignment = NSTextAlignmentCenter;

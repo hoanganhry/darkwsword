@@ -49,7 +49,7 @@ static volatile uint8_t _opaque_seed = 0xA5;
 
 static const CGFloat kMenuButtonSize = 56.0f;
 
-#pragma mark - VN TOOL iOS light theme
+#pragma mark - Hoàng Xuân Tú iOS light theme
 
 static UIColor *VNBg(void)       { return [UIColor colorWithRed:0.949 green:0.949 blue:0.969 alpha:1.0]; }
 static UIColor *VNCard(void)     { return [UIColor whiteColor]; }
@@ -1678,19 +1678,10 @@ static void RuntimeHardenOrDie(void) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self runGate]; });
         return;
     }
-    [self showGateMessage:[self isVi] ? OXR("Đang kiểm tra…") : OXR("Checking…")];
-    __weak __typeof(self) ws = self;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        __strong __typeof(ws) ss = ws;
-        if (!ss) return;
-        NSString *msg = nil;
-        NSInteger st = [LicenseGate maintenance:&msg];
-        if (st == 1) {
-            dispatch_async(dispatch_get_main_queue(), ^{ [ss showMaintenance:msg]; });
-            return;
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{ [ss afterMaintenance]; });
-    });
+    if (![[NSUserDefaults standardUserDefaults] stringForKey:UD_LANG()]) {
+        [[NSUserDefaults standardUserDefaults] setObject:OXR("vi") forKey:UD_LANG()];
+    }
+    [self unlock:@""]; 
 }
 
 - (void)afterMaintenance {
@@ -1702,59 +1693,11 @@ static void RuntimeHardenOrDie(void) {
 }
 
 - (void)tryAutoLogin {
-    NSString *saved = [LicenseGate loadKey];
-    if (saved.length > 0) {
-        [self showGateMessage:[self isVi] ? OXR("Đang xác thực key…") : OXR("Verifying key…")];
-        __weak __typeof(self) ws = self;
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            NSInteger r = [LicenseGate verify:saved];
-            dispatch_async(dispatch_get_main_queue(), ^{
-                __strong __typeof(ws) ss = ws;
-                if (!ss) return;
-                if (r == 0) [ss unlock:saved];
-                else { [LicenseGate forgetKey]; [ss promptKey]; }
-            });
-        });
-    } else { [self promptKey]; }
+    [self unlock:@""];
 }
 
 - (void)promptKey {
-    BOOL vi = [self isVi];
-    UIAlertController *ac = [UIAlertController
-        alertControllerWithTitle:OXR("VN TOOL FIFAI")
-        message:vi ? OXR("Nhập license key để kích hoạt") : OXR("Enter license key to activate")
-        preferredStyle:UIAlertControllerStyleAlert];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf){
-        tf.placeholder = OXR("");
-        tf.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
-    }];
-    [ac addAction:[UIAlertAction actionWithTitle:(vi?OXR("Kích hoạt"):OXR("Activate"))
-        style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){
-            NSString *k = [ac.textFields.firstObject.text
-                stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-            if (k.length == 0) {
-                __weak __typeof(self) ws = self;
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    __strong __typeof(ws) ss = ws;
-                    [ss promptKey];
-                });
-                return;
-            }
-            [self showGateMessage:vi ? OXR("Đang xác thực…") : OXR("Verifying…")];
-            __weak __typeof(self) ws = self;
-            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-                NSInteger r = [LicenseGate verify:k];
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    __strong __typeof(ws) ss = ws;
-                    if (!ss) return;
-                    if (r == 0) { [LicenseGate saveKey:k]; [ss unlock:k]; }
-                    else        { [ss showKeyError:r]; }
-                });
-            });
-        }]];
-    [ac addAction:[UIAlertAction actionWithTitle:(vi?OXR("Thoát"):OXR("Exit"))
-        style:UIAlertActionStyleCancel handler:^(UIAlertAction *a){ exit(0); }]];
-    [self presentSafely:ac];
+    [self unlock:@""];
 }
 
 - (void)showKeyError:(NSInteger)r {
@@ -1855,9 +1798,6 @@ static void RuntimeHardenOrDie(void) {
     [self updateAuthorizationPresentation];
     [self refreshHUDState];
     [self startPollingGameState];
-    [self startMaintenancePolling];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.0*NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{ [self showExpiryFor:verifiedKey]; });
 }
 
 - (void)startMaintenancePolling {
