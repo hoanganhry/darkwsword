@@ -10,6 +10,7 @@ build/
 app/Font/*
 !app/Font/IMAGE.h
 JRMemory.framework/
+XPF/external/ChOma/include/choma/
 # Keep application artwork in Git so GitHub Actions can package a complete IPA.
 *.png
 *.webp

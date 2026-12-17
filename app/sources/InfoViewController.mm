@@ -126,6 +126,8 @@
     NSDictionary *info = [NSBundle mainBundle].infoDictionary ?: @{};
     NSString *bundleName = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"—";
     NSString *bundleID = info[@"CFBundleIdentifier"] ?: @"—";
+    NSString *shortVer = info[@"CFBundleShortVersionString"] ?: @"—";
+    NSString *buildVer = info[@"CFBundleVersion"] ?: @"—";
 
     NSDateFormatter *df = [[NSDateFormatter alloc] init];
     df.dateFormat = @"yyyy-MM-dd HH:mm";
@@ -133,9 +135,11 @@
 
     // Khởi tạo các hàng thông tin
     InfoRowView *r1 = [[InfoRowView alloc] initWithLeft:@"Build Name" right:bundleName];
-    InfoRowView *r2 = [[InfoRowView alloc] initWithLeft:@"Product ID" right:bundleID];
-    InfoRowView *r3 = [[InfoRowView alloc] initWithLeft:@"Compiled At" right:created];
-    _rows = @[ r1, r2, r3 ];
+    InfoRowView *r2 = [[InfoRowView alloc] initWithLeft:@"Build Number" right:buildVer];
+    InfoRowView *r3 = [[InfoRowView alloc] initWithLeft:@"Product ID" right:bundleID];
+    InfoRowView *r4 = [[InfoRowView alloc] initWithLeft:@"Version" right:shortVer];
+    InfoRowView *r5 = [[InfoRowView alloc] initWithLeft:@"Compiled At" right:created];
+    _rows = @[ r1, r2, r3, r4, r5 ];
 
     // Add các hàng và thanh chia (Separator) vào Card
     for (NSUInteger i = 0; i < _rows.count; i++) {

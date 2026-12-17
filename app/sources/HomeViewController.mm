@@ -51,15 +51,15 @@ static const CGFloat kMenuButtonSize = 56.0f;
 
 #pragma mark - VN TOOL iOS light theme
 
-static UIColor *VNBg(void)       { return [UIColor colorWithWhite:0.0 alpha:1.0]; }
-static UIColor *VNCard(void)     { return [UIColor colorWithRed:0.105 green:0.105 blue:0.115 alpha:1.0]; }
-static UIColor *VNPanel2(void)   { return [UIColor colorWithRed:0.15 green:0.15 blue:0.16 alpha:1.0]; }
-static UIColor *VNLine(void)     { return [UIColor colorWithWhite:0.28 alpha:1.0]; }
-static UIColor *VNText(void)     { return [UIColor whiteColor]; }
-static UIColor *VNMuted(void)    { return [UIColor colorWithWhite:0.58 alpha:1.0]; }
-static UIColor *VNAccent(void)   { return [UIColor colorWithRed:0.40 green:0.35 blue:0.96 alpha:1.0]; }
-static UIColor *VNAccentDim(void){ return [UIColor colorWithRed:0.40 green:0.35 blue:0.96 alpha:0.5]; }
-static UIColor *VNBlue(void)     { return [UIColor colorWithRed:0.12 green:0.52 blue:0.96 alpha:1.0]; }
+static UIColor *VNBg(void)       { return [UIColor colorWithRed:0.949 green:0.949 blue:0.969 alpha:1.0]; }
+static UIColor *VNCard(void)     { return [UIColor whiteColor]; }
+static UIColor *VNPanel2(void)   { return [UIColor colorWithWhite:0.90 alpha:1.0]; }
+static UIColor *VNLine(void)     { return [UIColor colorWithWhite:0.85 alpha:1.0]; }
+static UIColor *VNText(void)     { return [UIColor blackColor]; }
+static UIColor *VNMuted(void)    { return [UIColor colorWithWhite:0.42 alpha:1.0]; }
+static UIColor *VNAccent(void)   { return [UIColor colorWithRed:0.20 green:0.78 blue:0.35 alpha:1.0]; }
+static UIColor *VNAccentDim(void){ return [UIColor colorWithRed:0.20 green:0.78 blue:0.35 alpha:0.5]; }
+static UIColor *VNBlue(void)     { return VNAccent(); }
 static UIColor *VNOrange(void)   { return VNAccent(); }
 static UIColor *VNRed(void)      { return [UIColor colorWithRed:1.0 green:0.23 blue:0.19 alpha:1.0]; }
 
@@ -500,6 +500,10 @@ static NSString *DocPath(NSString *col, NSString *id_) {
 + (NSInteger)maintenance:(NSString **)msg;
 + (NSDictionary *)fetch:(NSString *)key;
 + (BOOL)patch:(NSString *)key devices:(NSArray<NSString *> *)devs acts:(NSInteger)acts;
++ (NSInteger)verify:(NSString *)key;
++ (void)saveKey:(NSString *)key;
++ (NSString *)loadKey;
++ (void)forgetKey;
 + (NSDate *)parseISO:(NSString *)s;
 @end
 
@@ -546,11 +550,49 @@ static NSString *DocPath(NSString *col, NSString *id_) {
 }
 
 + (BOOL)patch:(NSString *)key devices:(NSArray<NSString *> *)devs acts:(NSInteger)acts {
-    (void)key;
-    (void)devs;
-    (void)acts;
-    // Fail closed: client builds contain no shared signing key for license writes.
-    return NO;
+    NSString *base = DocPath(FB_COLLECTION(), key.uppercaseString);
+    NSString *u = [base stringByAppendingString:
+        CAT3(OXR("?updateMask.fieldPaths=device_ids"),
+             OXR("&updateMask.fieldPaths=activations"),
+             OXR(""))];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:u]];
+    req.HTTPMethod = OXR("PATCH");
+    [req setValue:OXR("application/json") forHTTPHeaderField:OXR("Content-Type")];
+    req.timeoutInterval = 15;
+
+    uint8_t nb[12]; CCRandomGenerateBytes(nb, 12);
+    NSMutableString *nonce = [NSMutableString string];
+    for (int i = 0; i < 12; i++) [nonce appendFormat:OXR("%02x"), nb[i]];
+    NSString *toSign = [NSString stringWithFormat:OXR("%@|%@|%ld"), key.uppercaseString, nonce, (long)acts];
+    NSData *sigKey = [OXR("vntool-req-sig-v3") dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *sigMsg = [toSign dataUsingEncoding:NSUTF8StringEncoding];
+    uint8_t mac[CC_SHA256_DIGEST_LENGTH];
+    CCHmac(kCCHmacAlgSHA256, sigKey.bytes, sigKey.length, sigMsg.bytes, sigMsg.length, mac);
+    NSMutableString *sig = [NSMutableString string];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [sig appendFormat:OXR("%02x"), mac[i]];
+
+    NSMutableArray *vals = [NSMutableArray array];
+    for (NSString *d in devs) [vals addObject:@{ OXR("stringValue"): d }];
+    NSDictionary *body = @{
+        OXR("fields"): @{
+            OXR("device_ids"):  @{ OXR("arrayValue"): @{ OXR("values"): vals } },
+            OXR("activations"): @{ OXR("integerValue"): [@(acts) stringValue] },
+            OXR("_nonce"):      @{ OXR("stringValue"): nonce },
+            OXR("_sig"):        @{ OXR("stringValue"): sig },
+        }
+    };
+    req.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
+
+    __block NSInteger code = 0;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    [[PinnedSession() dataTaskWithRequest:req
+        completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+            if ([r isKindOfClass:[NSHTTPURLResponse class]])
+                code = [(NSHTTPURLResponse *)r statusCode];
+            dispatch_semaphore_signal(sem);
+        }] resume];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 20*NSEC_PER_SEC));
+    return code == 200;
 }
 
 + (NSDate *)parseISO:(NSString *)s {
@@ -619,13 +661,9 @@ static void RuntimeHardenOrDie(void) {
     NSData *cur = ComputeTextSectionSHA256();
     if (cur) {
         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-        NSString *currentBuild = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"unknown";
-        NSString *storedBuild = [defaults stringForKey:@"AppIntegrityBuild"];
-        BOOL buildChanged = ![storedBuild isEqualToString:currentBuild];
-        if (![defaults boolForKey:@"AppHasRunBefore"] || buildChanged) {
+        if (![defaults boolForKey:@"AppHasRunBefore"]) {
             [KC del:KC_BASELINE()];
             [defaults setBool:YES forKey:@"AppHasRunBefore"];
-            [defaults setObject:currentBuild forKey:@"AppIntegrityBuild"];
             [defaults synchronize];
         }
         NSData *stored = [KC get:KC_BASELINE()];
@@ -644,18 +682,6 @@ static void RuntimeHardenOrDie(void) {
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, strong) UIView *contentView;
 @property (nonatomic, strong) UIButton *settingsBtn;
-@property (nonatomic, strong) UILabel *homeTitleLabel;
-@property (nonatomic, strong) UILabel *deviceReadyLabel;
-@property (nonatomic, strong) UIImageView *deviceReadyIcon;
-@property (nonatomic, strong) UIImageView *deviceInfoIcon;
-@property (nonatomic, strong) UILabel *deviceInfoLabel;
-@property (nonatomic, strong) UIView *deviceDivider;
-@property (nonatomic, strong) UILabel *actionSectionLabel;
-@property (nonatomic, strong) UILabel *logSectionLabel;
-@property (nonatomic, strong) UIView *logCard;
-@property (nonatomic, strong) UITextView *logTextView;
-@property (nonatomic, strong) UIButton *logCopyButton;
-@property (nonatomic, strong) UIButton *logClearButton;
 
 @property (nonatomic, strong) UIView *controlCard;
 @property (nonatomic, strong) UIImageView *controlIconView;
@@ -745,22 +771,11 @@ static void RuntimeHardenOrDie(void) {
 @property (nonatomic, strong) UILabel *gateLabel;
 @property (nonatomic, assign) BOOL unlocked;
 @property (nonatomic, strong) NSMutableData *vaultedKey;
-- (void)appendKernelBootLine:(NSString *)line;
-- (void)startButtonTapped:(UIButton *)sender;
-- (void)killAllTapped:(id)sender;
 @end
-
-static __weak HomeViewController *gKernelBootLogTarget = nil;
-
-static void HomeKernelBootLog(NSString *line) {
-    HomeViewController *target = gKernelBootLogTarget;
-    if (target) [target appendKernelBootLine:line];
-    else NSLog(@"[KernelBoot] %@", line);
-}
 
 @implementation HomeViewController
 
-- (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
+- (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleDarkContent; }
 
 #pragma mark - Lifecycle
 
@@ -769,42 +784,24 @@ static void HomeKernelBootLog(NSString *line) {
 
     RuntimeHardenOrDie();
 
-    [self buildUI];
-    gKernelBootLogTarget = self;
-    kernelBootLog = HomeKernelBootLog;
-    _scrollView.hidden = NO;
-    _settingsBtn.hidden = YES;
+    GameTargetSetSelectedId(@"ff");
 
-    // This controller is the ESP tab. The compact home screen owns hub actions and logs.
-    _homeTitleLabel.text = @"ESP";
-    _homeTitleLabel.font = VNFont(32, UIFontWeightHeavy);
-    _controlCard.hidden = YES;
-    _startButton.hidden = YES;
-    _killAllButton.hidden = YES;
-    _logSectionLabel.hidden = YES;
-    _logCard.hidden = YES;
-    _logCopyButton.hidden = YES;
-    _logClearButton.hidden = YES;
-    _statusCard.hidden = YES;
-    _licenseCard.hidden = YES;
-    _authCard.hidden = YES;
-    _supportCard.hidden = YES;
-    _versionSectionLabel.hidden = YES;
-    _ffCard.hidden = YES;
-    _authorizationLabel.hidden = YES;
-    _authorizationButton.hidden = YES;
-    _authorizationLabel.text = @"";
+    [self buildUI];
+    [self buildGateOverlay];
+
+    _scrollView.hidden = YES;
+    _settingsBtn.hidden = YES;
+    [self showGateMessage:[self isVi] ? OXR("Đang kiểm tra…") : OXR("Checking…")];
 
     _gameMissingStreak = 0;
     _pendingHUDEnableUntil = 0;
     _hudRequestSerial = 0;
-    _unlocked = YES;
+    _unlocked = NO;
 
     GameOffsetsReload();
     [self updateVersionSelectionUI];
     [self updateAuthorizationPresentation];
     [self refreshHUDState];
-    [self startPollingGameState];
     [self applyTheme];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -815,6 +812,9 @@ static void HomeKernelBootLog(NSString *line) {
                                              selector:@selector(appResignedActive)
                                                  name:UIApplicationWillResignActiveNotification
                                                object:nil];
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.2*NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ [self runGate]; });
 
     [self schedulePeriodicHardenCheck];
 }
@@ -830,10 +830,9 @@ static void HomeKernelBootLog(NSString *line) {
         self.navigationController.view.backgroundColor = VNBg();
     }
     if (self.tabBarController) {
-        self.tabBarController.tabBar.barStyle = UIBarStyleBlack;
+        self.tabBarController.tabBar.barStyle = UIBarStyleDefault;
         self.tabBarController.tabBar.translucent = NO;
-        self.tabBarController.tabBar.barTintColor = VNBg();
-        self.tabBarController.tabBar.backgroundColor = VNBg();
+        self.tabBarController.tabBar.barTintColor = VNCard();
         self.tabBarController.tabBar.tintColor = VNAccent();
         self.tabBarController.tabBar.unselectedItemTintColor = VNMuted();
         self.tabBarController.view.backgroundColor = VNBg();
@@ -849,27 +848,6 @@ static void HomeKernelBootLog(NSString *line) {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_pollTimer invalidate];
     _pollTimer = nil;
-    if (gKernelBootLogTarget == self) {
-        gKernelBootLogTarget = nil;
-        kernelBootLog = NULL;
-    }
-}
-
-- (void)appendKernelBootLine:(NSString *)line {
-    if (!line.length || !_logTextView) return;
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self appendKernelBootLine:line]; });
-        return;
-    }
-
-    NSString *current = _logTextView.text ?: @"";
-    if ([current isEqualToString:@"Hello World"]) current = @"";
-    NSString *updated = [current stringByAppendingFormat:@"%@\n", line];
-    if (updated.length > 12000) {
-        updated = [updated substringFromIndex:updated.length - 6000];
-    }
-    _logTextView.text = updated;
-    [_logTextView scrollRangeToVisible:NSMakeRange(updated.length, 0)];
 }
 
 - (BOOL)isVi {
@@ -904,27 +882,11 @@ static void HomeKernelBootLog(NSString *line) {
 
 - (void)applyTheme {
     self.view.backgroundColor = VNBg();
-    _scrollView.backgroundColor = VNBg();
-    _contentView.backgroundColor = VNBg();
-    _homeTitleLabel.textColor = VNText();
 
     _controlCard.backgroundColor = VNCard();
-    _controlTitleLabel.textColor = VNMuted();
-    _controlSubtitleLabel.textColor = VNText();
-    _controlIconView.tintColor = VNAccent();
-    _deviceReadyIcon.tintColor = VNAccent();
-    _deviceReadyLabel.textColor = VNAccent();
-    _deviceDivider.backgroundColor = VNLine();
-    _deviceInfoIcon.tintColor = VNBlue();
-    _deviceInfoLabel.textColor = VNMuted();
-    _actionSectionLabel.textColor = VNMuted();
-    _logSectionLabel.textColor = VNMuted();
-    _logCopyButton.tintColor = VNMuted();
-    _logClearButton.tintColor = VNMuted();
-    _logCard.backgroundColor = VNCard();
-    _logTextView.textColor = VNMuted();
-    _startButton.backgroundColor = VNCard();
-    _startButton.tintColor = VNAccent();
+    _controlTitleLabel.textColor = VNText();
+    _controlSubtitleLabel.textColor = VNMuted();
+    _startButton.backgroundColor = VNAccent();
     [_startButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     _killAllButton.backgroundColor = VNPanel2();
     [_killAllButton setTitleColor:VNRed() forState:UIControlStateNormal];
@@ -999,7 +961,6 @@ static void HomeKernelBootLog(NSString *line) {
 
     _settingsBtn.backgroundColor = VNPanel2();
     _settingsBtn.tintColor = VNAccent();
-    _settingsBtn.hidden = YES;
 
     [self updateVersionSelectionUI];
     [self updateAuthorizationPresentation];
@@ -1067,7 +1028,6 @@ static void HomeKernelBootLog(NSString *line) {
     _scrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
     _scrollView.alwaysBounceVertical = YES;
     _scrollView.showsVerticalScrollIndicator = NO;
-    _scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _scrollView.backgroundColor = VNBg();
     [self.view addSubview:_scrollView];
 
@@ -1075,25 +1035,19 @@ static void HomeKernelBootLog(NSString *line) {
     _contentView.backgroundColor = VNBg();
     [_scrollView addSubview:_contentView];
 
-    _homeTitleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _homeTitleLabel.text = @"ESP";
-    _homeTitleLabel.font = VNFont(40, UIFontWeightHeavy);
-    _homeTitleLabel.textColor = VNText();
-    [_contentView addSubview:_homeTitleLabel];
-
     _settingsBtn = [self makeIconButton:@"gearshape.fill"];
     [_settingsBtn addTarget:self action:@selector(openSettings) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:_settingsBtn];
 
     // Control card
     _controlCard = [self makeCard];
-    _controlCard.layer.cornerRadius = 18.0f;
     [_contentView addSubview:_controlCard];
     _controlIconView = [[UIImageView alloc] initWithFrame:CGRectZero];
-    _controlIconView.contentMode = UIViewContentModeScaleAspectFit;
-    UIImageSymbolConfiguration *deviceSymbol = [UIImageSymbolConfiguration configurationWithPointSize:32 weight:UIImageSymbolWeightRegular];
-    _controlIconView.image = [[UIImage systemImageNamed:@"iphone" withConfiguration:deviceSymbol] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    _controlIconView.tintColor = VNAccent();
+    _controlIconView.contentMode = UIViewContentModeScaleAspectFill;
+    _controlIconView.clipsToBounds = YES;
+    _controlIconView.layer.cornerRadius = 12.0f;
+    _controlIconView.image = [self imageNamedWebPOrPNG:@"ff"] ?: [UIImage imageNamed:@"logo"];
+    _controlIconView.backgroundColor = VNPanel2();
     [_controlCard addSubview:_controlIconView];
 
     _controlTitleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
@@ -1118,7 +1072,7 @@ static void HomeKernelBootLog(NSString *line) {
     [_startButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [_startButton setTitle:@"Bắt đầu" forState:UIControlStateNormal];
     [_startButton addTarget:self action:@selector(startButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
-    [_contentView addSubview:_startButton];
+    [_controlCard addSubview:_startButton];
 
     _killAllButton = [UIButton buttonWithType:UIButtonTypeSystem];
     _killAllButton.backgroundColor = VNPanel2();
@@ -1130,87 +1084,6 @@ static void HomeKernelBootLog(NSString *line) {
     [_killAllButton setTitle:@"Tắt hết" forState:UIControlStateNormal];
     [_killAllButton addTarget:self action:@selector(killAllTapped:) forControlEvents:UIControlEventTouchUpInside];
     [_controlCard addSubview:_killAllButton];
-
-    // Device status and supported version row shown on the home card.
-    _controlCard.layer.cornerRadius = 18.0f;
-    _controlTitleLabel.text = @"Thiết bị của bạn";
-    _controlTitleLabel.font = VNFont(17, UIFontWeightRegular);
-    _controlTitleLabel.textColor = VNMuted();
-    UIDevice *device = [UIDevice currentDevice];
-    _controlSubtitleLabel.text = [NSString stringWithFormat:@"%@ · iOS %@", device.model, device.systemVersion];
-    _controlSubtitleLabel.font = VNFont(24, UIFontWeightBold);
-    _controlSubtitleLabel.textColor = VNText();
-    _controlSubtitleLabel.adjustsFontSizeToFitWidth = YES;
-    _controlSubtitleLabel.minimumScaleFactor = 0.75f;
-    _controlIconView.image = [[UIImage systemImageNamed:@"iphone" withConfiguration:deviceSymbol] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    _controlIconView.tintColor = VNAccent();
-
-    _deviceReadyIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"exclamationmark.shield"]];
-    _deviceReadyIcon.tintColor = VNAccent();
-    [_controlCard addSubview:_deviceReadyIcon];
-    _deviceReadyLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _deviceReadyLabel.text = @"Sẵn sàng khởi tạo";
-    _deviceReadyLabel.font = VNFont(16, UIFontWeightMedium);
-    _deviceReadyLabel.textColor = VNAccent();
-    [_controlCard addSubview:_deviceReadyLabel];
-    _deviceDivider = [[UIView alloc] initWithFrame:CGRectZero];
-    _deviceDivider.backgroundColor = VNLine();
-    [_controlCard addSubview:_deviceDivider];
-    _deviceInfoIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"info.circle.fill"]];
-    _deviceInfoIcon.tintColor = VNBlue();
-    [_controlCard addSubview:_deviceInfoIcon];
-    _deviceInfoLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _deviceInfoLabel.text = @"iOS 17.0–17.7, 18.0–18.7.1, 26.0–26.0.1";
-    _deviceInfoLabel.font = VNFont(14, UIFontWeightRegular);
-    _deviceInfoLabel.textColor = VNMuted();
-    _deviceInfoLabel.adjustsFontSizeToFitWidth = YES;
-    _deviceInfoLabel.minimumScaleFactor = 0.75f;
-    [_controlCard addSubview:_deviceInfoLabel];
-
-    _actionSectionLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _actionSectionLabel.text = @"ACTION";
-    _actionSectionLabel.font = VNFont(14, UIFontWeightMedium);
-    _actionSectionLabel.textColor = VNMuted();
-    [_contentView addSubview:_actionSectionLabel];
-    _startButton.backgroundColor = VNCard();
-    _startButton.layer.cornerRadius = 16.0f;
-    _startButton.titleLabel.font = VNFont(20, UIFontWeightSemibold);
-    _startButton.tintColor = VNAccent();
-    UIImageSymbolConfiguration *powerSymbol = [UIImageSymbolConfiguration configurationWithPointSize:29 weight:UIImageSymbolWeightRegular];
-    [_startButton setImage:[UIImage systemImageNamed:@"power" withConfiguration:powerSymbol] forState:UIControlStateNormal];
-    [_startButton setTitle:@"Open HUD" forState:UIControlStateNormal];
-    [_startButton setTitleColor:VNText() forState:UIControlStateNormal];
-    _startButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-    _startButton.imageEdgeInsets = UIEdgeInsetsMake(0, 24, 0, 20);
-    _startButton.titleEdgeInsets = UIEdgeInsetsMake(0, 28, 0, 0);
-
-    _logSectionLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    _logSectionLabel.text = @"LOG";
-    _logSectionLabel.font = VNFont(14, UIFontWeightMedium);
-    _logSectionLabel.textColor = VNMuted();
-    [_contentView addSubview:_logSectionLabel];
-    _logCopyButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_logCopyButton setImage:[UIImage systemImageNamed:@"doc.on.doc"] forState:UIControlStateNormal];
-    _logCopyButton.tintColor = VNMuted();
-    [_logCopyButton addTarget:self action:@selector(copyLog:) forControlEvents:UIControlEventTouchUpInside];
-    [_contentView addSubview:_logCopyButton];
-    _logClearButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_logClearButton setImage:[UIImage systemImageNamed:@"trash"] forState:UIControlStateNormal];
-    _logClearButton.tintColor = VNMuted();
-    [_logClearButton addTarget:self action:@selector(clearLog:) forControlEvents:UIControlEventTouchUpInside];
-    [_contentView addSubview:_logClearButton];
-    _logCard = [self makeCard];
-    _logCard.layer.cornerRadius = 18.0f;
-    [_contentView addSubview:_logCard];
-    _logTextView = [[UITextView alloc] initWithFrame:CGRectZero];
-    _logTextView.backgroundColor = [UIColor clearColor];
-    _logTextView.textColor = VNMuted();
-    _logTextView.font = [UIFont monospacedSystemFontOfSize:15 weight:UIFontWeightRegular];
-    _logTextView.text = @"Hello World";
-    _logTextView.editable = NO;
-    _logTextView.selectable = YES;
-    _logTextView.textContainerInset = UIEdgeInsetsMake(10, 10, 10, 10);
-    [_logCard addSubview:_logTextView];
 
     // Toggles card
     _togglesCard = [self makeCard];
@@ -1652,218 +1525,6 @@ static void HomeKernelBootLog(NSString *line) {
     CGFloat height = self.view.bounds.size.height;
     _scrollView.frame = self.view.bounds;
 
-    if (_homeTitleLabel) {
-        {
-        CGFloat pad = 18.0f;
-        CGFloat cardW = MAX(0, width - pad * 2.0f);
-        CGFloat y = insets.top + 18.0f;
-        _homeTitleLabel.frame = CGRectMake(pad, y, cardW, 42.0f);
-        y = CGRectGetMaxY(_homeTitleLabel.frame) + 16.0f;
-
-        _actionSectionLabel.text = @"AIM";
-        _actionSectionLabel.hidden = NO;
-        _actionSectionLabel.frame = CGRectMake(pad + 2, y, cardW - 4, 20);
-        y = CGRectGetMaxY(_actionSectionLabel.frame) + 9.0f;
-
-        CGFloat toggleRowH = 52.0f;
-        CGFloat toggleSliderH = 76.0f;
-        _togglesCard.frame = CGRectMake(pad, y, cardW, toggleRowH * 4 + toggleSliderH);
-        CGFloat rowY = 0;
-        _aimbotLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
-        _aimbotSwitch.frame = CGRectMake(cardW - 71, rowY + 10, 51, 31);
-        rowY += toggleRowH;
-        _aimBehindWallLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
-        _aimBehindWallSwitch.frame = CGRectMake(cardW - 71, rowY + 10, 51, 31);
-        rowY += toggleRowH;
-        _silentAimLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
-        _silentAimSwitch.frame = CGRectMake(cardW - 71, rowY + 10, 51, 31);
-        rowY += toggleRowH;
-        _camLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
-        _camSwitch.frame = CGRectMake(cardW - 71, rowY + 10, 51, 31);
-        rowY += toggleRowH;
-        _camSlider.frame = CGRectMake(20, rowY + 20, cardW - 100, 30);
-        _camValueLabel.frame = CGRectMake(cardW - 64, rowY + 22, 48, 26);
-        y = CGRectGetMaxY(_togglesCard.frame) + 14.0f;
-
-        CGFloat espTitleH = 38.0f;
-        CGFloat espRowH = 50.0f;
-        CGFloat espSliderH = 76.0f;
-        _espCard.frame = CGRectMake(pad, y, cardW, espTitleH + espRowH * 6 + espSliderH);
-        _espCardTitle.frame = CGRectMake(20, 10, cardW - 40, 22);
-        _espLabel.frame = CGRectMake(20, espTitleH, cardW - 110, espRowH);
-        _espSwitch.frame = CGRectMake(cardW - 71, espTitleH + 9, 51, 31);
-        NSArray<UILabel *> *espLabels = @[_espBoxLabel, _espLineLabel, _espBoneLabel,
-                                          _espHealthLabel, _espCountLabel];
-        NSArray<UISwitch *> *espSwitches = @[_espBoxSwitch, _espLineSwitch, _espBoneSwitch,
-                                              _espHealthSwitch, _espCountSwitch];
-        CGFloat espY = espTitleH + espRowH;
-        for (NSUInteger i = 0; i < espLabels.count; i++) {
-            espLabels[i].frame = CGRectMake(20, espY, cardW - 110, espRowH);
-            espSwitches[i].frame = CGRectMake(cardW - 71, espY + 9, 51, 31);
-            espY += espRowH;
-        }
-        _espDistanceLimitLabel.frame = CGRectMake(20, espY, cardW - 90, 26);
-        _espDistanceLimitValueLabel.frame = CGRectMake(cardW - 64, espY, 48, 26);
-        _espDistanceLimitSlider.frame = CGRectMake(20, espY + 32, cardW - 40, 30);
-        y = CGRectGetMaxY(_espCard.frame) + 14.0f;
-
-        CGFloat fovH = 82.0f;
-        CGFloat segmentH = 90.0f;
-        _aimCard.frame = CGRectMake(pad, y, cardW, fovH + segmentH * 2);
-        _fovLabel.frame = CGRectMake(20, 14, 140, 24);
-        _fovValueLabel.frame = CGRectMake(cardW - 64, 14, 48, 24);
-        _fovSlider.frame = CGRectMake(20, 44, cardW - 40, 30);
-        _triggerLabel.frame = CGRectMake(20, fovH + 10, 140, 22);
-        _triggerSegment.frame = CGRectMake(20, fovH + 38, cardW - 40, 34);
-        _aimPosLabel.frame = CGRectMake(20, fovH + segmentH + 10, cardW - 40, 22);
-        _aimPosSegment.frame = CGRectMake(20, fovH + segmentH + 38, cardW - 40, 34);
-        y = CGRectGetMaxY(_aimCard.frame) + 14.0f;
-
-        _extraCard.frame = CGRectMake(pad, y, cardW, 62.0f);
-        _autoCleanLabel.frame = CGRectMake(20, 14, cardW - 100, 30);
-        CGSize autoCleanSwitchSize = _autoCleanSwitch.intrinsicContentSize;
-        _autoCleanSwitch.frame = CGRectMake(cardW - autoCleanSwitchSize.width - 20,
-                                            14, autoCleanSwitchSize.width, autoCleanSwitchSize.height);
-        y = CGRectGetMaxY(_extraCard.frame) + 18.0f + insets.bottom;
-
-        _contentView.frame = CGRectMake(0, 0, width, MAX(y, height));
-        _scrollView.contentSize = _contentView.bounds.size;
-        }
-        return;
-
-        CGFloat xPad = 20.0f;
-        CGFloat cardW = MAX(0, width - xPad * 2.0f);
-        CGFloat y = insets.top + 28.0f;
-        _homeTitleLabel.frame = CGRectMake(xPad, y + 8.0f, cardW, 50.0f);
-        y += 58.0f;
-
-        CGFloat deviceH = 174.0f;
-        _controlCard.frame = CGRectMake(xPad, y, cardW, deviceH);
-        _controlTitleLabel.frame = CGRectMake(20, 17, cardW - 82, 25);
-        _controlSubtitleLabel.frame = CGRectMake(20, 49, cardW - 92, 38);
-        _controlIconView.frame = CGRectMake(cardW - 54, 27, 34, 48);
-        _deviceReadyIcon.frame = CGRectMake(21, 104, 22, 24);
-        _deviceReadyLabel.frame = CGRectMake(54, 101, cardW - 76, 28);
-        _deviceDivider.frame = CGRectMake(20, 140, cardW - 40, 1);
-        _deviceInfoIcon.frame = CGRectMake(21, 150, 22, 22);
-        _deviceInfoLabel.frame = CGRectMake(54, 147, cardW - 72, 28);
-        y = CGRectGetMaxY(_controlCard.frame) + 30.0f;
-
-        _actionSectionLabel.frame = CGRectMake(xPad + 1, y, cardW - 2, 20);
-        y += 30.0f;
-        _startButton.frame = CGRectMake(xPad, y, cardW, 62.0f);
-        y = CGRectGetMaxY(_startButton.frame) + 30.0f;
-
-        _logSectionLabel.frame = CGRectMake(xPad + 1, y, cardW - 104, 24);
-        _logCopyButton.frame = CGRectMake(width - xPad - 92, y - 3, 38, 32);
-        _logClearButton.frame = CGRectMake(width - xPad - 43, y - 3, 38, 32);
-        y += 37.0f;
-        CGFloat logH = MIN(270.0f, MAX(200.0f, height * 0.30f));
-        _logCard.frame = CGRectMake(xPad, y, cardW, logH);
-        _logTextView.frame = CGRectInset(_logCard.bounds, 10, 8);
-
-        // Keep the existing game status and configuration cards available by scrolling.
-        y = MAX(CGRectGetMaxY(_logCard.frame) + 24.0f, height + 16.0f);
-        CGFloat statusH = 72.0f;
-        _statusCard.frame = CGRectMake(xPad, y, cardW, statusH);
-        _statusDot.frame = CGRectMake(20, (statusH - 12) * 0.5f, 12, 12);
-        _openGameButton.frame = CGRectMake(cardW - 116, (statusH - 38) * 0.5f, 100, 38);
-        _statusLabel.frame = CGRectMake(42, 0, cardW - 166, statusH);
-        y = CGRectGetMaxY(_statusCard.frame) + 16;
-
-        CGFloat infoH = 60.0f;
-        _licenseCard.frame = CGRectMake(xPad, y, cardW, infoH);
-        _licenseTitleLabel.frame = CGRectMake(20, 0, cardW / 2, infoH);
-        _licenseValueLabel.frame = CGRectMake(cardW / 2, 0, cardW / 2 - 20, infoH);
-        y = CGRectGetMaxY(_licenseCard.frame) + 1;
-        _authCard.frame = CGRectMake(xPad, y, cardW, infoH);
-        _authTitleLabel.frame = CGRectMake(20, 0, cardW / 2, infoH);
-        _authValueLabel.frame = CGRectMake(cardW / 2, 0, cardW / 2 - 20, infoH);
-        y = CGRectGetMaxY(_authCard.frame) + 16;
-
-        CGFloat supportH = 80.0f;
-        _supportCard.frame = CGRectMake(xPad, y, cardW, supportH);
-        _dnsAntibanButton.frame = CGRectMake(cardW - 116, (supportH - 36) * 0.5f, 100, 36);
-        _joinButton.frame = CGRectMake(cardW - 194, (supportH - 36) * 0.5f, 70, 36);
-        _supportTitleLabel.frame = CGRectMake(20, 17, cardW - 220, 26);
-        _supportSubtitleLabel.frame = CGRectMake(20, 45, cardW - 220, 22);
-        y = CGRectGetMaxY(_supportCard.frame) + 16;
-
-        CGFloat extraH = 104.0f;
-        _extraCard.frame = CGRectMake(xPad, y, cardW, extraH);
-        _autoCleanLabel.frame = CGRectMake(20, 18, cardW - 100, 26);
-        CGSize switchSize = _autoCleanSwitch.intrinsicContentSize;
-        _autoCleanSwitch.frame = CGRectMake(cardW - switchSize.width - 20, 18, switchSize.width, switchSize.height);
-        _authorizationLabel.frame = CGRectMake(20, 58, cardW - 170, 30);
-        _authorizationButton.frame = CGRectMake(cardW - 140, 58, 120, 30);
-        y = CGRectGetMaxY(_extraCard.frame) + 16;
-
-        CGFloat toggleRowH = 62.0f;
-        CGFloat toggleSliderH = 82.0f;
-        _togglesCard.frame = CGRectMake(xPad, y, cardW, toggleRowH * 4 + toggleSliderH);
-        CGFloat rowY = 0;
-        _aimbotLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
-        _aimbotSwitch.frame = CGRectMake(cardW - 71, rowY + 15, 51, 31);
-        rowY += toggleRowH;
-        _aimBehindWallLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
-        _aimBehindWallSwitch.frame = CGRectMake(cardW - 71, rowY + 15, 51, 31);
-        rowY += toggleRowH;
-        _silentAimLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
-        _silentAimSwitch.frame = CGRectMake(cardW - 71, rowY + 15, 51, 31);
-        rowY += toggleRowH;
-        _camLabel.frame = CGRectMake(20, rowY, cardW - 110, toggleRowH);
-        _camSwitch.frame = CGRectMake(cardW - 71, rowY + 15, 51, 31);
-        rowY += toggleRowH;
-        _camSlider.frame = CGRectMake(20, rowY + 24, cardW - 100, 30);
-        _camValueLabel.frame = CGRectMake(cardW - 64, rowY + 26, 48, 26);
-        y = CGRectGetMaxY(_togglesCard.frame) + 16;
-
-        CGFloat espTitleH = 40.0f, espRowH = 60.0f, espSliderH = 82.0f;
-        _espCard.frame = CGRectMake(xPad, y, cardW, espTitleH + espRowH * 6 + espSliderH);
-        _espCardTitle.frame = CGRectMake(20, 14, cardW - 40, 20);
-        _espLabel.frame = CGRectMake(20, espTitleH, cardW - 110, espRowH);
-        _espSwitch.frame = CGRectMake(cardW - 71, espTitleH + 14, 51, 31);
-        NSArray<UILabel *> *espLabels = @[_espBoxLabel, _espLineLabel, _espBoneLabel, _espHealthLabel, _espCountLabel];
-        NSArray<UISwitch *> *espSwitches = @[_espBoxSwitch, _espLineSwitch, _espBoneSwitch, _espHealthSwitch, _espCountSwitch];
-        CGFloat espY = espTitleH + espRowH;
-        for (NSUInteger i = 0; i < espLabels.count; i++) {
-            espLabels[i].frame = CGRectMake(20, espY, cardW - 110, espRowH);
-            espSwitches[i].frame = CGRectMake(cardW - 71, espY + 14, 51, 31);
-            espY += espRowH;
-        }
-        _espDistanceLimitLabel.frame = CGRectMake(20, espY, cardW - 90, 30);
-        _espDistanceLimitValueLabel.frame = CGRectMake(cardW - 64, espY, 48, 30);
-        _espDistanceLimitSlider.frame = CGRectMake(20, espY + 34, cardW - 40, 30);
-        y = CGRectGetMaxY(_espCard.frame) + 16;
-
-        CGFloat fovH = 90.0f, segmentH = 100.0f;
-        _aimCard.frame = CGRectMake(xPad, y, cardW, fovH + segmentH * 2);
-        _fovLabel.frame = CGRectMake(20, 18, 140, 24);
-        _fovValueLabel.frame = CGRectMake(cardW - 64, 18, 48, 24);
-        _fovSlider.frame = CGRectMake(20, 50, cardW - 40, 30);
-        _triggerLabel.frame = CGRectMake(20, fovH + 14, 140, 24);
-        _triggerSegment.frame = CGRectMake(20, fovH + 46, cardW - 40, 38);
-        _aimPosLabel.frame = CGRectMake(20, fovH + segmentH + 14, cardW - 40, 24);
-        _aimPosSegment.frame = CGRectMake(20, fovH + segmentH + 46, cardW - 40, 38);
-        y = CGRectGetMaxY(_aimCard.frame) + 22;
-
-        _versionSectionLabel.frame = CGRectMake(xPad + 4, y, cardW - 8, 22);
-        y = CGRectGetMaxY(_versionSectionLabel.frame) + 10;
-        _ffCard.frame = CGRectMake(xPad, y, cardW, 136);
-        _ffIconView.frame = CGRectMake((cardW - 68) * 0.5f, 20, 68, 68);
-        _ffNameLabel.frame = CGRectMake(8, 96, cardW - 16, 24);
-        y = CGRectGetMaxY(_ffCard.frame) + 24 + insets.bottom;
-
-        _contentView.frame = CGRectMake(0, 0, width, MAX(y, height));
-        _scrollView.contentSize = _contentView.bounds.size;
-
-        _gateOverlay.frame = self.view.bounds;
-        CGFloat centerY = height * 0.5f;
-        _gateSpinner.center = CGPointMake(width * 0.5f, centerY - 20);
-        _gateLabel.frame = CGRectMake(24, centerY + 12, width - 48, 60);
-        return;
-    }
-
     CGFloat gear = 44.0f;
     _settingsBtn.frame = CGRectMake(width - insets.right - 16 - gear, insets.top + 8, gear, gear);
 
@@ -2218,9 +1879,8 @@ static void HomeKernelBootLog(NSString *line) {
 - (void)updateVersionSelectionUI {
     _ffCard.layer.borderColor = VNAccent().CGColor;
     _ffCard.backgroundColor = VNPanel2();
-    UIImageSymbolConfiguration *deviceSymbol = [UIImageSymbolConfiguration configurationWithPointSize:32 weight:UIImageSymbolWeightRegular];
-    _controlIconView.image = [[UIImage systemImageNamed:@"iphone" withConfiguration:deviceSymbol] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    _controlIconView.tintColor = VNAccent();
+    UIImage *icon = [self imageNamedWebPOrPNG:@"ff"];
+    if (icon) _controlIconView.image = icon;
 }
 
 #pragma mark - App lifecycle
@@ -2248,26 +1908,6 @@ static void HomeKernelBootLog(NSString *line) {
 
 - (BOOL)isGameRunning {
     return GameTargetIsRunning();
-}
-
-- (BOOL)isHubActive {
-    return IsHUDEnabled() || kernelBootActive();
-}
-
-- (void)toggleHubFromHome {
-    [self startButtonTapped:nil];
-}
-
-- (void)turnHubOffFromHome {
-    [self killAllTapped:nil];
-}
-
-- (NSString *)currentLogText {
-    return _logTextView.text ?: @"";
-}
-
-- (void)clearLogFromHome {
-    _logTextView.text = @"";
 }
 
 - (void)startPollingGameState {
@@ -2384,22 +2024,15 @@ static void HomeKernelBootLog(NSString *line) {
 
 #pragma mark - Start / Kill All
 
-- (void)copyLog:(id)sender {
-    (void)sender;
-    [UIPasteboard generalPasteboard].string = _logTextView.text ?: @"";
-}
-
-- (void)clearLog:(id)sender {
-    (void)sender;
-    _logTextView.text = @"";
-}
-
 - (void)startButtonTapped:(UIButton *)sender {
     (void)sender;
     if (!_unlocked) return;
-    BOOL hudOn = IsHUDEnabled() || kernelBootActive();
+    BOOL hudOn = IsHUDEnabled();
     if (hudOn) {
-        [self killAllTapped:nil];
+        ++_hudRequestSerial;
+        _pendingHUDEnableUntil = 0;
+        SetHUDEnabled(NO);
+        [self refreshHUDState];
         return;
     }
 
@@ -2455,7 +2088,6 @@ static void HomeKernelBootLog(NSString *line) {
     ESPPrefsSetBoolLive(@"AimBehindWall", NO);
 
     ESPSyncFromPrefs();
-    kernelBootStop();
 
     dispatch_async(dispatch_get_main_queue(), ^{
         [self.aimbotSwitch setOn:NO animated:YES];
@@ -2530,8 +2162,7 @@ static void HomeKernelBootLog(NSString *line) {
     GameOffsetsReload();
 
     BOOL gameIsRunning = [self isGameRunning];
-    BOOL hudIsEnabled = IsHUDEnabled() || kernelBootActive();
-    _deviceReadyLabel.text = hudIsEnabled ? @"HUD đang hoạt động" : @"Sẵn sàng khởi tạo";
+    BOOL hudIsEnabled = IsHUDEnabled();
     _gameMissingStreak = gameIsRunning ? 0 : _gameMissingStreak + 1;
     BOOL gameIsAvailable = gameIsRunning || _gameMissingStreak < 8;
 
@@ -2543,13 +2174,13 @@ static void HomeKernelBootLog(NSString *line) {
         _statusLabel.text = @"Trạng thái · Game chưa chạy";
     }
 
-    if (!gameIsAvailable && !hudIsEnabled) {
-        [_startButton setTitle:@"Open HUD" forState:UIControlStateNormal];
+    if (!gameIsAvailable) {
+        [_startButton setTitle:@"Bắt đầu" forState:UIControlStateNormal];
         _startButton.enabled = YES;
         _startButton.alpha = 1.0;
         _controlSubtitleLabel.alpha = 1.0;
         _pendingHUDEnableUntil = 0;
-        _startButton.backgroundColor = VNCard();
+        _startButton.backgroundColor = VNAccent();
         return;
     }
 
@@ -2562,7 +2193,6 @@ static void HomeKernelBootLog(NSString *line) {
     if (!hudIsEnabled && isWithinEnableGracePeriod) {
         [_startButton setTitle:@"Đang bật…" forState:UIControlStateNormal];
         _startButton.backgroundColor = VNAccentDim();
-        _deviceReadyLabel.text = @"Đang khởi tạo HUD…";
         return;
     }
 
@@ -2571,8 +2201,8 @@ static void HomeKernelBootLog(NSString *line) {
         [_startButton setTitle:@"Tắt HUD" forState:UIControlStateNormal];
         _startButton.backgroundColor = VNPanel2();
     } else {
-        [_startButton setTitle:@"Open HUD" forState:UIControlStateNormal];
-        _startButton.backgroundColor = VNCard();
+        [_startButton setTitle:@"Bắt đầu" forState:UIControlStateNormal];
+        _startButton.backgroundColor = VNAccent();
     }
 }
 

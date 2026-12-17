@@ -5091,9 +5091,4 @@ void EnableCamPC(uint64_t localPlayerPawn, bool isEnabled, float campcValue) {
         s_lastFollowCameraObj = 0;
     }
 }
-
-- (void)dealloc {
-    if (_frameTimer) dispatch_source_cancel(_frameTimer);
-    [_displayLink invalidate];
-}
 @end

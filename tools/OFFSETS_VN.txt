@@ -1,0 +1,195 @@
+OFFSET FREEFIRE VN — BÁO CÁO CẬP NHẬT (dự án darksword / luvdev-50m)
+===============================================================
+Nguồn: dump.cs (Il2CppDumper) của FreeFire VN + offset cũ 1.132.1 trong GameOffsets.mm
+Phạm vi: esp/esp/GameOffsets.mm  ->  kOffsetsFF  (bảng FreeFire thường)
+Bảng MAX (offsetmax.h) KHÔNG đổi.
+
+KẾT QUẢ
+-------
+- 113 offset đã đổi theo dump mới.
+- 76 offset giữ nguyên (đã kiểm tra lại đúng ở dump mới).
+
+CÁC NHÓM THAY ĐỔI LỚN
+---------------------
+1. Player bones: cả block dịch +0x80
+   0x6A0..0x730  ->  0x720..0x7B0
+   (RootNode 0x698->0x718, PlayerTransform 0x700->0x780 đúng khớp vị trí Transform
+    trong block ITransformNode nên map này chắc chắn.)
+2. Vùng Player 0x3E8..0x600: +0x78
+   UserID 0x3F8->0x470, PlayerID 0x408->0x480, Nickname 0x490->0x508,
+   NicknameDisplay 0x498->0x510, IsClientBot 0x4A0->0x518,
+   MainCameraTransform 0x3E8->0x460, ActiveWeapon 0x600->0x678.
+3. Vùng 0x600..0x900: +0x80
+   AimAssist 0x638->0x6B8, AimAssistIceWall 0x640->0x6C0, EAimAssistMode 0x660->0x6E0,
+   PlayerAnimComponent 0x760->0x7E0, PlayerAttributes 0x768->0x7E8,
+   CallSetAimRotationCount 0x810->0x890, UserControlHandler 0x4D0->0x548,
+   PlayerPrepTimerType 0x4C4->0x53C, IsCuring/Preparing/Eating/Repairing ->0x568/571/572/573.
+4. Vùng 0x920..0xAD0: +0x98
+   VehicleIAmIn 0x920->0x9B8, LevelStropIAmOn 0x938->0x9D0, VisibleObj(BitArray) 0xAD0->0xB68.
+5. Vùng 0xDF0..0xF50: +0xC0 / +0xC8
+   LastSmartFire 0xDF0->0xEB0, HitObjectInfo 0xE50->0xF18, HitObjectInfoAlt 0xE58->0xF20,
+   LastPlayBulletTrackEffectTime 0xE84->0xF4C, LastAimingTargetFromWeapon 0xE68->0xF30.
+6. Vùng cuối Player
+   Knocked 0x1258->0x13C8, LastFireBtnDownTime 0x183C->0x19EC,
+   CurrentAimRotation 0x1A8C->0x1C94, RuntimeWeapon 0x17E8->0x1970,
+   IsFiring (StartFireState) 0x1DF0->0x2220.
+7. Aim input samples (UserControlHandler): 0xA0/0xA8/0xB0/0xB4/0xB8 -> 0xA8/0xB0/0xB8/0xBC/0xC0.
+8. GameVarDef (bảng statics): EnableCheckBuf 0x458C->0x48B4, EnableAimInputSample 0x458D->0x48B5,
+   AimInputSampleCount 0x4590->0x48B8, IntervalTick 0x4594->0x48BC,
+   EnableInternalSetRotation 0xE4->0x104, RotationPlan 0x380C->0x3AE4.
+9. UGCWeaponRepItem (tên field không bị obfuscate):
+   FireInterval 0x1F8->0x208, RepeatFireInterval 0x220->0x230,
+   ScatterNum 0x214->0x224, ScatterMax 0x218->0x228,
+   ScatterSpeed 0x260->0x270, ScatterRecoverSpeed 0x264->0x274, ScatterMove 0x26C->0x27C,
+   SwitchWeaponTime 0x284->0x294, PreSwitch 0x288->0x298, PostSwitch 0x28C->0x29C.
+   WeaponRepItem (field trên object súng) 0x768->0x608.
+10. PlayerAttributes: ReloadNoConsumeAmmo 0x110 (giữ), ShootNoReload 0x111 (giữ),
+    BuffWeaponScatterScale 0x118 (giữ), BuffEcaWeaponScatterScale 0x120 (giữ),
+    BuffEcaIgnoreWeaponScatter 0x350->0x358, RunSpeedUpScale 0x2C0->0x2C8,
+    FireIntervalScale 0x258->0x260, *Two 0x270->0x278, *BuffECA 0x268->0x270.
+11. GameModeSetting (FPP): toàn bộ dịch +0x1D0
+    FPPGameModeEnable 0x829->0x9F9, FPPRecoil 0x870->0xA40 ... FPPCameraFireRotateTime 0x8B8->0xA88.
+12. UI: MatchGame.m_SceneLoaded 0x140->0x148, m_CameraControllerManager 0xD8->0xE0,
+    UIInGameScene.m_PrepareCtrl 0x730->0x780, m_UIHudQuickUseMedkitController 0xA40->0xAA8,
+    UIHudPreparationTimerController +0x8 (m_StartTime 0xB0->0xB8 ... m_CurrentProgressRate 0x14C->0x154).
+13. PlayerNetwork (block prep timer): 0x2510->0x2970, type 0x2514->0x2974,
+    floatA/B/C/D 0x2524/0x2528/0x252C/0x2538 -> 0x2984/0x2988/0x298C/0x29A0.
+14. DataPool của Player: KHÔNG đổi (ReplicationEntity.m_PRIDataPool @0x70,
+    ReplicationDataUnsafe.Value @0x18) -> get_CurHP/get_MaxHP vẫn đúng.
+
+CHƯA XÁC MINH ĐƯỢC TỪ dump.cs (đã ghi chú trong code)
+-----------------------------------------------------
+a) 3 TypeInfo RVA: GameFacadeTypeInfo, AimAssistTypeInfo, GameVarDefTypeInfo.
+   dump.cs KHÔNG chứa RVA TypeInfo -> vẫn giữ số cũ và SẼ SAI ở bản VN.
+   Cần: script.json + UnityFramework binary, hoặc tool scan TypeInfo lúc runtime.
+   => Đây là thứ duy nhất chặn ESP chạy: getMatchGame() đọc base + kGameFacadeTypeInfo.
+b) CheckBufPending (0x6C8) và IsPrepareAttack (0x8C8): suy ra theo delta vùng, cần test máy thật.
+c) MyPhysXData, BeingRescuredState: class đổi layout, chưa tìm ra field tương ứng.
+d) WeaponHolder/HolderActiveWeapon: bản mới không còn InventoryManager ở Player+0x740 nữa,
+   nhánh này chỉ là fallback (code tự fallback sang ActiveWeapon 0x678).
+e) WeaponConsumableCsv / WeaponRepair-FirstAid-InhalerRepItem: class config đổi tên,
+   chưa đối chiếu được (không ảnh hưởng ESP chính).
+f) CameraInner / ViewMatrixOff / ProjMatrixOff: layout native, giữ cũ, phải test thực tế.
+
+CÁCH TỰ KIỂM TRA LẠI MÙA SAU
+---------------------------
+    python3 tools/dump_offsets.py dump.cs --class Player --range 0x700 0x800
+    python3 tools/dump_offsets.py dump.cs --class UGCWeaponRepItem
+    python3 tools/dump_offsets.py dump.cs --grep IsClientBot
+(Tên field obfuscate đổi mỗi bản nên phải dò lại theo vị trí/type như lần này.)
+
+DANH SÁCH ĐẦY ĐỦ offset ĐÃ ĐỔI
+------------------------------
+MatchGameSceneLoaded             0x140      -> 0x148     
+CameraControllerManager          0xD8       -> 0xE0      
+HeadNode                         0x6A0      -> 0x720     
+HipNode                          0x6A8      -> 0x728     
+LeftAnkleNode                    0x6D8      -> 0x758     
+RightAnkleNode                   0x6E0      -> 0x760     
+RightToeNode                     0x6F0      -> 0x770     
+LeftToeNode                      0x6E8      -> 0x768     
+LeftShoulderNode                 0x6C0      -> 0x740     
+RightShoulderNode                0x6C8      -> 0x748     
+NeckNode                         0x6B0      -> 0x730     
+ChestNode                        0x6B8      -> 0x738     
+SpineNode                        0x6D0      -> 0x750     
+LeftHandNode                     0x720      -> 0x7a0     
+RightHandNode                    0x718      -> 0x798     
+LeftElbowNode                    0x730      -> 0x7b0     
+RightElbowNode                   0x728      -> 0x7a8     
+PlayerIDStruct                   0x408      -> 0x480     
+PlayerID                         0x408      -> 0x480     
+UserID                           0x3F8      -> 0x470     
+IsClientBot                      0x4A0      -> 0x518     
+AimRotation                      0x614      -> 0x68C     
+AimRotationAux                   0x628      -> 0x6A8     
+CurrentAimRotation               0x1A8C     -> 0x1C94    
+CallSetAimRotationCount          0x810      -> 0x890     
+UserControlHandler               0x4D0      -> 0x548     
+AimSampleX                       0xA0       -> 0xA8      
+AimSampleY                       0xA8       -> 0xB0      
+AimSampleHead                    0xB0       -> 0xB8      
+AimSampleFilled                  0xB4       -> 0xBC      
+AimSampleTickCounter             0xB8       -> 0xC0      
+GvdEnableCheckBuf                0x458C     -> 0x48B4    
+GvdEnableAimInputSample          0x458D     -> 0x48B5    
+GvdAimInputSampleCount           0x4590     -> 0x48B8    
+GvdAimInputSampleIntervalTick    0x4594     -> 0x48BC    
+GvdEnableInternalSetRotation     0xE4       -> 0x104     
+GvdRotationPlan                  0x380C     -> 0x3AE4    
+CheckBufPending                  0x624      -> 0x6C8     
+AimAssistPtr                     0x638      -> 0x6B8     
+AimAssistIceWallPtr              0x640      -> 0x6C0     
+EAimAssistMode                   0x660      -> 0x6E0     
+PlayerAnimComponent              0x760      -> 0x7E0     
+PlayerAttributes                 0x768      -> 0x7E8     
+RunSpeedUpScale                  0x2C0      -> 0x2C8     
+IsFiring                         0x1DF0     -> 0x2220    
+IsPrepareAttack                  0x848      -> 0x8C8     
+LastFireBtnDownTime              0x183C     -> 0x19EC    
+LastPlayBulletTrackEffectTime    0xE84      -> 0xF4C     
+LastSmartFireTime                0xDF0      -> 0xEB0     
+VisibleObj                       0xAD0      -> 0xB68     
+MainCameraTransform              0x3E8      -> 0x460     
+Knocked                          0x1258     -> 0x13C8    
+Nickname                         0x490      -> 0x508     
+ActiveWeapon                     0x600      -> 0x678     
+WeaponID                         0x600      -> 0x678     
+WeaponRepItem                    0x768      -> 0x608     
+SwitchWeaponTime                 0x284      -> 0x294     
+PreSwitchWeaponTime              0x288      -> 0x298     
+PostSwitchWeaponTime             0x28C      -> 0x29C     
+NicknameDisplay                  0x498      -> 0x510     
+HitObjectInfo                    0xE50      -> 0xF18     
+HitObjectInfoAlt                 0xE58      -> 0xF20     
+FollowCameraObj                  0x690      -> 0x710     
+VehicleIAmIn                     0x920      -> 0x9B8     
+LevelStropIAmOn                  0x938      -> 0x9D0     
+RootNode                         0x698      -> 0x718     
+PlayerTransform                  0x700      -> 0x780     
+LastAimingTargetFromWeapon       0xE68      -> 0xF30     
+UIInGameScenePrepareCtrl         0x730      -> 0x780     
+UIInGameSceneQuickUseMedkit      0xA40      -> 0xAA8     
+PrepTimerStartTime               0xB0       -> 0xB8      
+PrepTimerTotalTime               0xB4       -> 0xBC      
+PrepTimerContextType             0xB8       -> 0xC0      
+PrepTimerStage1Time              0xBC       -> 0xC4      
+PrepTimerIsFinished              0x128      -> 0x130     
+PrepTimerProgressSpeed           0x148      -> 0x150     
+PrepTimerProgressRate            0x14C      -> 0x154     
+PlayerPrepTimerType              0x4C4      -> 0x53C     
+PlayerNetPrepDuration            0x2510     -> 0x2970    
+PlayerNetPrepType                0x2514     -> 0x2974    
+PlayerNetPrepFloatA              0x2524     -> 0x2984    
+PlayerNetPrepFloatB              0x2528     -> 0x2988    
+PlayerIsCuring                   0x4F0      -> 0x568     
+PlayerIsPreparing                0x4F9      -> 0x571     
+PlayerIsEating                   0x4FA      -> 0x572     
+PlayerIsRepairing                0x4FB      -> 0x573     
+PlayerNetPrepFloatC              0x252C     -> 0x298C    
+PlayerNetPrepFloatD              0x2538     -> 0x29A0    
+RepFireInterval                  0x1F8      -> 0x208     
+RepRepeatFireInterval            0x220      -> 0x230     
+RepScatterNum                    0x214      -> 0x224     
+RepScatterMax                    0x218      -> 0x228     
+RepScatterSpeed                  0x260      -> 0x270     
+RepScatterRecoverSpeed           0x264      -> 0x274     
+RepScatterMove                   0x26C      -> 0x27C     
+AttrsBuffEcaIgnoreWeaponScatter  0x350      -> 0x358     
+AttrsFireIntervalScale           0x258      -> 0x260     
+AttrsFireIntervalScaleTwo        0x270      -> 0x278     
+AttrsFireIntervalScaleBuffECA    0x268      -> 0x270     
+FppGameModeEnable                0x829      -> 0x9F9     
+FppRecoil                        0x870      -> 0xA40     
+FppVibrateRotate                 0x871      -> 0xA41     
+FppVibrateRotateSpeed            0x874      -> 0xA44     
+FppRecoilYCycleTime              0x880      -> 0xA50     
+FppRecoilZCycleTime              0x884      -> 0xA54     
+FppRecoilYFactor                 0x888      -> 0xA58     
+FppRecoilZFactor                 0x88C      -> 0xA5C     
+FppRecoilBackwardX               0x890      -> 0xA60     
+FppRecoilBackwardZ               0x894      -> 0xA64     
+FppRecoilBackwardSpeed           0x898      -> 0xA68     
+FppCameraMaxfireRotateAngle      0x8B4      -> 0xA84     
+FppCameraFireRotateTime          0x8B8      -> 0xA88     
+RuntimeWeapon                    0x17E8     -> 0x1970
