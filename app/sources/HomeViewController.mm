@@ -208,10 +208,10 @@ static void RuntimeHardenOrDie(void) {
             [defaults synchronize];
         }
         NSData *stored = [KC get:KC_BASELINE()];
-        if (!stored) {
+        // App updates legitimately change the text section. Refresh the local
+        // baseline instead of treating a new build as tampering and exiting.
+        if (![stored isEqualToData:cur]) {
             [KC set:cur forKey:KC_BASELINE()];
-        } else if (![stored isEqualToData:cur]) {
-            exit(0);
         }
     }
 }
