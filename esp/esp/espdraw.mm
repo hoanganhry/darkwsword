@@ -81,7 +81,7 @@ void RenderTotalEnemyCount(ESPAddTextCallback textCallback, void *callbackContex
 
 uint32_t CurrentWeaponID(uint64_t PawnObject) {
     if (!isVaildPtr(PawnObject)) return UINT32_MAX;
-    uint32_t weaponID = ReadAddr<uint32_t>(PawnObject + 0x13C);
+    uint32_t weaponID = ReadAddr<uint32_t>(PawnObject + kWeaponID);
     if (weaponID == 0) return 1;
     return weaponID;
 }

@@ -479,16 +479,6 @@ void ESPPrefsSetBoolLive(NSString *key, BOOL value) {
     ESPPrefsSetValueEx(key, @(value), NO);
 }
 
-void ESPPrefsSetBoolAllLayoutsLive(NSString *key, BOOL value) {
-    if (key.length == 0) return;
-    ESPPrefsSetValueEx(key, @(value), NO);
-    ESPPrefsLoadIfNeeded();
-    @synchronized (gCache) {
-        gCache[key] = @(value);
-        gCache[[key stringByAppendingString:@"_Lite"]] = @(value);
-    }
-}
-
 void ESPPrefsSetFloatLive(NSString *key, float value) {
     ESPPrefsSetValueEx(key, @(value), NO);
 }

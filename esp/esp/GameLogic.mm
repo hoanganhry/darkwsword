@@ -45,13 +45,11 @@ uint64_t getMatchGame(uint64_t Moudule_Base) {
 
     uint64_t primary = (uint64_t)kGameFacadeTypeInfo;
     uint64_t candidates[] = {
-        primary,
+        primary,                       // VN 1.135.1 = 0xB9FB3C0
         primary - 0x1000, primary + 0x1000,
         primary - 0x2000, primary + 0x2000,
-        0xBFD8978ULL,
-        0xC361EB0ULL,
-        0xC3299C8ULL,
-        0xC012848ULL,
+        0xB9FB3C0ULL,                  // VN 1.135.1 (current)
+        0xBB46A50ULL,                  // TH 1.132.1 (legacy)
     };
     for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
         uint64_t off = candidates[i];
@@ -359,11 +357,11 @@ int get_MaxHP(uint64_t Player) {
 
 void EnableFastReload(uint64_t localPlayerPawn, bool isEnabled, float speedMult) {
     if (!isVaildPtr(localPlayerPawn)) return;
-    uint64_t attrsOff = kPlayerAttributes ? kPlayerAttributes : 0x700;
+    uint64_t attrsOff = kPlayerAttributes;
     uint64_t attrs = ReadAddr<uint64_t>(localPlayerPawn + attrsOff);
     if (!isVaildPtr(attrs)) return;
-    WriteAddr<bool>(attrs + 0xD8, isEnabled); // ReloadNoConsumeAmmoclip
-    WriteAddr<bool>(attrs + 0xD9, isEnabled); // ShootNoReload
+    WriteAddr<bool>(attrs + kAttrsReloadNoConsumeAmmo, isEnabled); // ReloadNoConsumeAmmoclip
+    WriteAddr<bool>(attrs + kAttrsShootNoReload, isEnabled);        // ShootNoReload
     (void)speedMult;
 }
 

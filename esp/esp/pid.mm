@@ -8,7 +8,6 @@
 #import <limits.h>
 #import <sys/sysctl.h>
 #import <errno.h>
-#import <vector>
 #import "pid.h"
 #import "../DSMemory.h"
 
@@ -161,11 +160,8 @@ mach_port_t get_task_for_PID(pid_t pid)
 pid_t get_pid_by_name(const char *keyword)
 {
     int count = proc_listallpids(NULL, 0);
-    if (count <= 0) return -1;
-
-    std::vector<pid_t> pids(static_cast<size_t>(count));
-    count = proc_listallpids(pids.data(), static_cast<int>(pids.size() * sizeof(pid_t)));
-    if (count <= 0) return -1;
+    pid_t pids[count];
+    proc_listallpids(pids, sizeof(pids));
 
     for (int i = 0; i < count; i++)
     {

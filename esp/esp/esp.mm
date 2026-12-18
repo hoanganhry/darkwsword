@@ -550,7 +550,7 @@ static inline Vector3 ResolvePawnWorldPosAny(uint64_t pawn) {
     }
 
     {
-        uint64_t followCam = ReadAddr<uint64_t>(pawn + 0x628);
+        uint64_t followCam = ReadAddr<uint64_t>(pawn + kFollowCameraObj);
         p = tryComponentOrGoPos(followCam);
         if (looksLikeWorldPos(p)) return p;
     }
@@ -709,14 +709,13 @@ static inline void ZeroWeaponScatterForAim(uint64_t localPawn) {
     if (!isVaildPtr(weapon)) return;
     uint64_t rep = ReadAddr<uint64_t>(weapon + kWeaponRepItem);
     if (!isVaildPtr(rep)) return;
-    WriteAddr<float>(rep + 0x194, 0.0f); // ScatterNum
-    WriteAddr<float>(rep + 0x198, 0.0f); // ScatterMax
-    WriteAddr<float>(rep + 0x1E0, 0.0f); // ScatterSpeed
-    WriteAddr<float>(rep + 0x1E4, 0.0f); // ScatterRecoverSpeed
-    WriteAddr<float>(rep + 0x1EC, 0.0f); // ScatterMove
-    WriteAddr<float>(rep + 0x190, 0.0f);
-    WriteAddr<float>(rep + 0x19C, 0.0f);
-    WriteAddr<float>(rep + 0x1E8, 0.0f);
+    WriteAddr<float>(rep + kRepScatterNum,          0.0f); // ScatterNum
+    WriteAddr<float>(rep + kRepScatterMax,          0.0f); // ScatterMax
+    WriteAddr<float>(rep + kRepScatterSpeed,        0.0f); // ScatterSpeed
+    WriteAddr<float>(rep + kRepScatterRecoverSpeed, 0.0f); // ScatterRecoverSpeed
+    WriteAddr<float>(rep + kRepScatterMove,         0.0f); // ScatterMove
+    WriteAddr<float>(rep + kRepFireInterval,        0.0f);
+    WriteAddr<float>(rep + kRepRepeatFireInterval,  0.0f);
 }
 
 static Vector3 g_silentLastLiveOrigin{0, 0, 0};
@@ -1956,14 +1955,7 @@ static void write_aim_rotations(uint64_t player, const Quaternion &out) {
     if (!isVaildPtr(player)) return;
     WriteAddr<Quaternion>(player + kAimRotation, out);
     WriteAddr<Quaternion>(player + kAimRotationAux, out);
-    if (kAimRotation != 0x5B4) {
-        WriteAddr<Quaternion>(player + 0x5B4, out);
-        WriteAddr<Quaternion>(player + 0x5C4, out);
-    }
     WriteAddr<Quaternion>(player + kCurrentAimRotation, out);
-    if (kCurrentAimRotation != 0x19A4) {
-        WriteAddr<Quaternion>(player + 0x19A4, out);
-    }
 }
 
 void set_aim(uint64_t player, Quaternion rotation, float speed, int mode, bool forceInstant) {
@@ -2166,15 +2158,13 @@ static inline void MenuViewApplyPath(CAShapeLayer *layer, CGMutablePathRef path,
 }
 
 static int syncTick = 0;
-static volatile int s_forcePrefSync = 0;
 static bool s_setNameEnabledGlobal = false;
 static NSString *s_customNameGlobal = nil;
 
 void ESPSyncFromPrefs(void) {
     static CFTimeInterval s_lastFullSync = 0;
     CFTimeInterval nowSync = CACurrentMediaTime();
-    const BOOL force = __sync_lock_test_and_set(&s_forcePrefSync, 0) != 0;
-    if (!force && s_lastFullSync > 0 && (nowSync - s_lastFullSync) < 0.05) {
+    if (s_lastFullSync > 0 && (nowSync - s_lastFullSync) < 0.05) {
         return;
     }
     s_lastFullSync = nowSync;
@@ -2353,11 +2343,6 @@ void ESPSyncFromPrefs(void) {
     aimAssistR = ESPPrefsFloat(@"AimAssistColorR", 0.0f); aimAssistG = ESPPrefsFloat(@"AimAssistColorG", 1.0f); aimAssistB = ESPPrefsFloat(@"AimAssistColorB", 1.0f);
 }
 
-void ESPForceSyncFromPrefs(void) {
-    __sync_lock_test_and_set(&s_forcePrefSync, 1);
-    ESPSyncFromPrefs();
-}
-
 // ============================================================
 // [7-SEG] Vẽ số đếm cho isCount — SB chỉ mirror shape, không
 // mirror text. Local view vẫn dùng statusLayer text gốc.
@@ -2486,7 +2471,6 @@ static void AppendClearText(CGMutablePathRef p, float x, float y,
 @property (nonatomic, copy) NSString *lastStatusString; 
 
 - (void)configureRenderingLayers;
-- (void)updateFrame;
 - (void)resetReusableLayers;
 - (void)clearAllContent; 
 - (void)addText:(NSString *)text frame:(CGRect)frame color:(UIColor *)color fontSize:(CGFloat)fontSize leftAligned:(BOOL)leftAligned;
@@ -2668,20 +2652,6 @@ static void ESPDiagHeartbeat(void) {
     }
     return self;
 }
-
-- (void)stopRendering {
-    // Give game-side values one final restore pass before the host tears down.
-    ESPForceSyncFromPrefs();
-    AimLockStop();
-    SilentAimStop();
-    [self updateFrame];
-    if (self.frameTimer) {
-        dispatch_source_cancel(self.frameTimer);
-        self.frameTimer = nil;
-    }
-    [self clearAllContent];
-}
-
 - (void)layoutSubviews {
     [super layoutSubviews];
     _secureTextField.frame = self.bounds;
@@ -3334,8 +3304,8 @@ static inline uint64_t ESPPhaseNowUS(void) {
         static int s_speedTick = 0;
         static float s_lastRunWrite = -1.0f;
         static uint64_t s_lastAttrs = 0;
-        const uint64_t attrsOff = kPlayerAttributes ? kPlayerAttributes : 0x700;
-        const uint64_t runOff   = kRunSpeedUpScale ? kRunSpeedUpScale : 0x270;
+        const uint64_t attrsOff = kPlayerAttributes;
+        const uint64_t runOff   = kRunSpeedUpScale;
         const uint64_t fallOff  = 0x26C;
         const uint64_t forceOff = 0x340;
         const uint64_t weapOff  = 0x130;
@@ -3435,7 +3405,7 @@ static inline uint64_t ESPPhaseNowUS(void) {
             CFTimeInterval nowD = CACurrentMediaTime();
             if (nowD - s_lastDiag > 5.0) {
                 s_lastDiag = nowD;
-                uint64_t fc = isVaildPtr(myPawnObject) ? ReadAddr<uint64_t>(myPawnObject + 0x628) : 0;
+                uint64_t fc = isVaildPtr(myPawnObject) ? ReadAddr<uint64_t>(myPawnObject + kFollowCameraObj) : 0;
                 NSLog(@"[DIAG] pawn=%llu alive=%d camPC=%d val=%.0f followCam=%llu valid=%d",
                       (unsigned long long)myPawnObject, (int)(isVaildPtr(myPawnObject) && get_CurHP(myPawnObject) > 0),
                       (int)isCamPC, camPCValue, (unsigned long long)fc, (int)isVaildPtr(fc));
@@ -3989,7 +3959,7 @@ static inline uint64_t ESPPhaseNowUS(void) {
             if (++s_pushLog % 60 == 1) {
                 uint64_t hn = ReadAddr<uint64_t>(s.pawn + kHeadNode);
                 uint64_t hp = ReadAddr<uint64_t>(s.pawn + kHipNode);
-                uint64_t h628 = ReadAddr<uint64_t>(s.pawn + 0x628);
+                uint64_t h628 = ReadAddr<uint64_t>(s.pawn + kFollowCameraObj);
 
                 uint64_t posVA = 0;
                 Vector3 fresh{};
@@ -5100,7 +5070,7 @@ void EnableCamPC(uint64_t localPlayerPawn, bool isEnabled, float campcValue) {
         s_lastFollowCameraObj = 0;
         return;
     }
-    uint64_t FollowCameraObj = ReadAddr<uint64_t>(localPlayerPawn + 0x690);
+    uint64_t FollowCameraObj = ReadAddr<uint64_t>(localPlayerPawn + kFollowCameraObj);
     if (isVaildPtr(FollowCameraObj)) {
         if (isEnabled && campcValue > 0.0f) {
             WriteAddr<float>(FollowCameraObj + 0x84, campcValue);
