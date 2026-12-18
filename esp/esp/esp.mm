@@ -2158,13 +2158,15 @@ static inline void MenuViewApplyPath(CAShapeLayer *layer, CGMutablePathRef path,
 }
 
 static int syncTick = 0;
+static volatile int s_forcePrefSync = 0;
 static bool s_setNameEnabledGlobal = false;
 static NSString *s_customNameGlobal = nil;
 
 void ESPSyncFromPrefs(void) {
     static CFTimeInterval s_lastFullSync = 0;
     CFTimeInterval nowSync = CACurrentMediaTime();
-    if (s_lastFullSync > 0 && (nowSync - s_lastFullSync) < 0.05) {
+    const BOOL force = __sync_lock_test_and_set(&s_forcePrefSync, 0) != 0;
+    if (!force && s_lastFullSync > 0 && (nowSync - s_lastFullSync) < 0.05) {
         return;
     }
     s_lastFullSync = nowSync;
@@ -2341,6 +2343,11 @@ void ESPSyncFromPrefs(void) {
 
     aimAssistThick = ESPPrefsFloat(@"AimAssistThickness", 1.5f);
     aimAssistR = ESPPrefsFloat(@"AimAssistColorR", 0.0f); aimAssistG = ESPPrefsFloat(@"AimAssistColorG", 1.0f); aimAssistB = ESPPrefsFloat(@"AimAssistColorB", 1.0f);
+}
+
+void ESPForceSyncFromPrefs(void) {
+    __sync_lock_test_and_set(&s_forcePrefSync, 1);
+    ESPSyncFromPrefs();
 }
 
 // ============================================================
