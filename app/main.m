@@ -4,7 +4,7 @@
 //  argv[1] == "-hud"  → HUD overlay process (SpringBoard-hosted window)
 //  otherwise          → normal config app UI (HomeViewController)
 //
-//  Exploit runs ONLY when user taps "Bắt đầu" — never at launch.
+//  Exploit runs ONLY when user taps "Bật Hub" — never at launch.
 //
 
 #import <UIKit/UIKit.h>

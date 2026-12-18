@@ -303,7 +303,7 @@ static void ASUVFromRGB(float r, float g, float b, float *outU, float *outV) {
 - (void)refreshCustomVisibility {
     BOOL custom = _draftAccentMode == 1;
     _customBox.hidden = !custom;
-    _previewLabel.text = custom ? @"Màu tùy chỉnh" : @"Xanh mint (mặc định)";
+    _previewLabel.text = custom ? @"Màu tùy chỉnh" : @"Đỏ (mặc định)";
 }
 
 - (UIColor *)draftAccentColor {
@@ -340,25 +340,22 @@ static void ASUVFromRGB(float r, float g, float b, float *outU, float *outV) {
 // Sheet-only recolor using draft (does not touch global MDTheme prefs).
 - (void)recolorSheetChrome {
     BOOL light = _draftLight;
-    UIColor *bg = light
-        ? [UIColor colorWithRed:0.945f green:0.953f blue:0.965f alpha:1.0f]
-        : [UIColor colorWithRed:0.027f green:0.067f blue:0.114f alpha:1.0f];
     UIColor *panel = light
-        ? [UIColor colorWithRed:1 green:1 blue:1 alpha:0.98f]
-        : [UIColor colorWithRed:0.047f green:0.090f blue:0.145f alpha:0.98f];
+        ? [UIColor colorWithRed:0.96f green:0.96f blue:0.97f alpha:1.0f]
+        : [UIColor colorWithRed:0.11f green:0.11f blue:0.12f alpha:1.0f];
     UIColor *panel2 = light
-        ? [UIColor colorWithRed:0.945f green:0.953f blue:0.965f alpha:0.98f]
-        : [UIColor colorWithRed:0.071f green:0.122f blue:0.188f alpha:0.95f];
-    UIColor *line = light ? [UIColor colorWithWhite:0 alpha:0.10f] : [UIColor colorWithWhite:1 alpha:0.085f];
+        ? [UIColor colorWithRed:0.92f green:0.92f blue:0.94f alpha:1.0f]
+        : [UIColor colorWithRed:0.16f green:0.16f blue:0.17f alpha:1.0f];
+    UIColor *line = light ? [UIColor colorWithWhite:0 alpha:0.08f] : [UIColor colorWithWhite:1 alpha:0.10f];
     UIColor *text = light
-        ? [UIColor colorWithRed:0.08f green:0.10f blue:0.14f alpha:1.0f]
-        : [UIColor colorWithRed:0.969f green:0.976f blue:1.0f alpha:1.0f];
+        ? [UIColor colorWithWhite:0.08f alpha:1.0f]
+        : [UIColor whiteColor];
     UIColor *muted = light
-        ? [UIColor colorWithRed:0.40f green:0.45f blue:0.52f alpha:1.0f]
-        : [UIColor colorWithRed:0.533f green:0.580f blue:0.659f alpha:1.0f];
+        ? [UIColor colorWithWhite:0.38f alpha:1.0f]
+        : [UIColor colorWithWhite:0.62f alpha:1.0f];
     UIColor *acc = [self draftAccentColor];
 
-    _dimView.backgroundColor = light ? [UIColor colorWithWhite:0 alpha:0.28f] : [UIColor colorWithWhite:0 alpha:0.50f];
+    _dimView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.50f];
     _card.backgroundColor = panel;
     _card.layer.borderWidth = 1;
     _card.layer.borderColor = line.CGColor;

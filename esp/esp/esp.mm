@@ -2660,6 +2660,15 @@ static void ESPDiagHeartbeat(void) {
     }
     return self;
 }
+
+- (void)stopRendering {
+    if (self.frameTimer) {
+        dispatch_source_cancel(self.frameTimer);
+        self.frameTimer = nil;
+    }
+    [self clearAllContent];
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     _secureTextField.frame = self.bounds;

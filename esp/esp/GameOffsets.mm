@@ -10,12 +10,11 @@ static NSString *const kSelectedGameIdKey = @"SelectedGameId";
 static NSString *const kGameIdFF = @"ff";
 static NSString *const kGameIdFFMax = @"ffmax";
 
-// Free Fire VN — remapped from dump.cs (2026-12 build).
-// Bones/aim/weapon/attribute offsets shifted; see tools/OFFSETS_VN.txt for the diff.
-// TypeInfo RVAs (GameFacade / AimAssist / GameVarDef) are NOT in dump.cs — still 1.132.1 values,
-// refresh them from script.json (Il2CppDumper) or by scanning module base.
+// Free Fire VN 1.135.1 — field offsets remapped from dump.cs; see tools/OFFSETS_VN.txt.
+// GameFacade/GameVarDef TypeInfo RVAs come from the 1.135.1 script.json reference.
+// AimAssistTypeInfo is not present in dump.cs and remains unverified.
 static const GameOffsets kOffsetsFF = {
-    .GameFacadeTypeInfo = 0xBB46A50, // kept 1.132.1 (unverified in VN dump)
+    .GameFacadeTypeInfo = 0xB9FB3C0, // VN 1.135.1 script.json: COW.GameFacade_TypeInfo
     .TypeInfoStatics = 0xB8, // Il2CppClass.static_fields
     .CurrentGame = 0x0, // VN dump: GameFacade.CurrentGame
     .CurrentMatchGame = 0x8, // VN dump: GameFacade.CurrentMatchGame
@@ -65,10 +64,10 @@ static const GameOffsets kOffsetsFF = {
     .AimSampleHead = 0xB8, // VN dump: m_aimInputSampleHead
     .AimSampleFilled = 0xBC, // VN dump: m_aimInputSampleFilled
     .AimSampleTickCounter = 0xC0, // VN dump: m_aimInputSampleTickCounter
-    .AimAssistTypeInfo = 0xBB48080, // kept 1.132.1 (unverified in VN dump)
+    .AimAssistTypeInfo = 0xBB48080, // unverified: TypeInfo RVA is not present in dump.cs
     .AaStaticKnolgmjlcef = 0x24, // kept 1.132.1 (unverified in VN dump)
     .AaStaticNfkcllpalej = 0x28, // kept 1.132.1 (unverified in VN dump)
-    .GameVarDefTypeInfo = 0xBB46AF8, // kept 1.132.1 (unverified in VN dump)
+    .GameVarDefTypeInfo = 0xB9FB470, // VN 1.135.1 script.json: COW.GameVarDef_TypeInfo
     .GvdEnableCheckBuf = 0x48B4, // VN dump: GameVarDef.EnableCheckBuf
     .GvdEnableAimInputSample = 0x48B5, // VN dump: GameVarDef.EnableAimInputSample
     .GvdAimInputSampleCount = 0x48B8, // VN dump: GameVarDef.AimInputSampleCount

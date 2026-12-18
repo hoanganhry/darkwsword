@@ -11,6 +11,7 @@ extern "C" {
 // Starts a HIDDEN local ESP_View host (GCD timer + SBRemotePushESPFrame).
 // Does NOT register SBSAccessibility. Does NOT show over other apps itself.
 int StartESPHost(void);
+void StopESPHost(void);
 
 // Deprecated alias — maps to StartESPHost. Do not use for "direct overlay".
 int StartDirectOverlay(void);

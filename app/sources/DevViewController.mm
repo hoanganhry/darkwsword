@@ -1,5 +1,6 @@
 #import "DevViewController.h"
 #import "AppSettingsViewController.h"
+#import "MDTheme.h"
 #import "roothide/varCleanController.h"
 #import <SafariServices/SafariServices.h>
 #import <objc/runtime.h>
@@ -13,27 +14,18 @@ static NSString *const kDevTelegram = @"https://t.me/vntool";
 
 #pragma mark - VN TOOL iOS light theme (khớp HomeViewController)
 
-static UIColor *VNBg(void)       { return [UIColor colorWithRed:0.949 green:0.949 blue:0.969 alpha:1.0]; }
-static UIColor *VNCard(void)     { return [UIColor whiteColor]; }
-static UIColor *VNPanel2(void)   { return [UIColor colorWithWhite:0.90 alpha:1.0]; }
-static UIColor *VNLine(void)     { return [UIColor colorWithWhite:0.85 alpha:1.0]; }
-static UIColor *VNText(void)     { return [UIColor blackColor]; }
-static UIColor *VNMuted(void)    { return [UIColor colorWithWhite:0.42 alpha:1.0]; }
-static UIColor *VNAccent(void)   { return [UIColor colorWithRed:0.20 green:0.78 blue:0.35 alpha:1.0]; }
-static UIColor *VNRed(void)      { return [UIColor colorWithRed:1.0 green:0.23 blue:0.19 alpha:1.0]; }
+static UIColor *VNBg(void)       { return MDThemeBg(); }
+static UIColor *VNCard(void)     { return MDThemePanel(); }
+static UIColor *VNPanel2(void)   { return MDThemePanel2(); }
+static UIColor *VNLine(void)     { return MDThemeLine(); }
+static UIColor *VNText(void)     { return MDThemeText(); }
+static UIColor *VNMuted(void)    { return MDThemeMuted(); }
+static UIColor *VNAccent(void)   { return MDThemeAccent(); }
+static UIColor *VNRed(void)      { return MDThemeRed(); }
 
-static UIFont *VNFont(CGFloat size, UIFontWeight weight) {
-    return [UIFont systemFontOfSize:size weight:weight];
-}
+static UIFont *VNFont(CGFloat size, UIFontWeight weight) { return MDThemeFont(size, weight); }
 
-static UIView *VNMakeCard(void) {
-    UIView *v = [[UIView alloc] init];
-    v.backgroundColor = VNCard();
-    v.layer.cornerRadius = 12.0f;
-    v.layer.borderWidth = 0.0f;
-    v.clipsToBounds = YES;
-    return v;
-}
+static UIView *VNMakeCard(void) { return MDThemeMakeCard(); }
 
 static UIButton *VNMakeIconButton(NSString *systemName) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -74,7 +66,9 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
 
 @implementation DevViewController
 
-- (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleDarkContent; }
+- (UIStatusBarStyle)preferredStatusBarStyle {
+    return MDThemeIsLight() ? UIStatusBarStyleDarkContent : UIStatusBarStyleLightContent;
+}
 
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -231,6 +225,8 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
     [_footerCard addSubview:_footerLabel];
 
     [self applyTheme];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(applyTheme)
+                                                 name:MDThemeDidChangeNotification object:nil];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -239,7 +235,8 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
     if (self.tabBarController) {
         self.tabBarController.tabBar.barStyle = UIBarStyleDefault;
         self.tabBarController.tabBar.translucent = NO;
-        self.tabBarController.tabBar.barTintColor = VNCard();
+        self.tabBarController.tabBar.barTintColor = VNBg();
+        self.tabBarController.tabBar.backgroundColor = VNBg();
         self.tabBarController.tabBar.tintColor = VNAccent();
         self.tabBarController.tabBar.unselectedItemTintColor = VNMuted();
         self.tabBarController.view.backgroundColor = VNBg();
@@ -251,7 +248,12 @@ static UIButton *VNMakeIconButton(NSString *systemName) {
     [self setNeedsStatusBarAppearanceUpdate];
 }
 
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
 - (void)applyTheme {
+    MDThemeApplyToNavigationBar(self.navigationController.navigationBar);
     self.view.backgroundColor = VNBg();
     _titleLabel.textColor = VNText();
     _subtitleLabel.textColor = VNMuted();

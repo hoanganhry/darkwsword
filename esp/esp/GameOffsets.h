@@ -16,7 +16,7 @@ extern "C" {
 // Edit Max values in offsetmax.h (included by GameOffsets.mm).
 
 typedef struct GameOffsets {
-    uint64_t GameFacadeTypeInfo;
+    uint64_t GameFacadeTypeInfo;       // VN 1.135.1 script.json: 0xB9FB3C0
     uint64_t TypeInfoStatics;
     uint64_t CurrentGame;
     uint64_t CurrentMatchGame;
@@ -37,9 +37,9 @@ typedef struct GameOffsets {
     uint64_t LeftToeNode;
     uint64_t LeftShoulderNode;
     uint64_t RightShoulderNode;
-    uint64_t NeckNode;                  // Player.FFFPCADFFGA // 0x6B0 (between Hip→Shoulder)
-    uint64_t ChestNode;                 // Player.CBHHCCNKOND // 0x6B8 (between Hip→Shoulder)
-    uint64_t SpineNode;                 // Player.EJJBPONNECG // 0x6D0 (after shoulders)
+    uint64_t NeckNode;                  // VN dump: Player bone block @0x730
+    uint64_t ChestNode;                 // VN dump: Player bone block @0x738
+    uint64_t SpineNode;                 // VN dump: Player bone block @0x750
     uint64_t LeftHandNode;
     uint64_t RightHandNode;
     uint64_t LeftElbowNode;
@@ -62,25 +62,25 @@ typedef struct GameOffsets {
     uint64_t CallSetAimRotationCount; // Player.CallSetAimRotationCount — report 0x69 bumps this in SetAimRotation
     // Aim input sample ring (UserControlHandler) — report packs these into GGP
     // while rotation/counter move; -1 samples with counter++ = aimbot flag.
-    uint64_t UserControlHandler;      // Player.LBPGBNKABJE // 0x4D0
-    uint64_t AimSampleX;              // handler.m_aimInputSampleX float[] // 0xA0
-    uint64_t AimSampleY;              // handler.m_aimInputSampleY float[] // 0xA8
-    uint64_t AimSampleHead;           // handler.m_aimInputSampleHead // 0xB0
-    uint64_t AimSampleFilled;         // handler.m_aimInputSampleFilled // 0xB4
-    uint64_t AimSampleTickCounter;    // handler.m_aimInputSampleTickCounter // 0xB8 — dump 1458233; frozen tick = ban sig
+    uint64_t UserControlHandler;      // VN dump: Player.CFGCFOJMDMO @0x548
+    uint64_t AimSampleX;              // UserControlHandler.m_aimInputSampleX @0xA8
+    uint64_t AimSampleY;              // UserControlHandler.m_aimInputSampleY @0xB0
+    uint64_t AimSampleHead;           // UserControlHandler.m_aimInputSampleHead @0xB8
+    uint64_t AimSampleFilled;         // UserControlHandler.m_aimInputSampleFilled @0xBC
+    uint64_t AimSampleTickCounter;    // UserControlHandler.m_aimInputSampleTickCounter @0xC0
     uint64_t AimAssistTypeInfo;
     uint64_t AaStaticKnolgmjlcef;
     uint64_t AaStaticNfkcllpalej;
     // GameVarDef statics — ban vector when Aimbot writes rot/counter without 0xF0
     // and without matching AimInputSample samples.
-    uint64_t GameVarDefTypeInfo;       // global TypeInfo ptr (FF 0xBB46AF8)
-    uint64_t GvdEnableCheckBuf;        // statics+0x458C — gate ffantihack 0xF0 in SetAimRotation
-    uint64_t GvdEnableAimInputSample;  // statics+0x458D — SampleAimInput gate
-    uint64_t GvdAimInputSampleCount;   // statics+0x4590 — FillAimInputSamples gate
-    uint64_t GvdAimInputSampleIntervalTick; // statics+0x4594 — server-configured sample period
-    uint64_t GvdEnableInternalSetRotation; // statics+0xE4 — CurrentAimWriter: !=1 stomps 0x614 with stick
-    uint64_t GvdRotationPlan;              // statics+0x380C — HFIKAJMBGJG: only 1/2 apply Current 0x1A8C to camera
-    uint64_t CheckBufPending;           // Player+0x624 IKCEKAKDFJC bool — MarkGGPVerifyCheckBufPending sets 1 → Flush 0xF1
+    uint64_t GameVarDefTypeInfo;       // VN 1.135.1 script.json: COW.GameVarDef_TypeInfo = 0xB9FB470
+    uint64_t GvdEnableCheckBuf;        // GameVarDef statics+0x48B4
+    uint64_t GvdEnableAimInputSample;  // GameVarDef statics+0x48B5
+    uint64_t GvdAimInputSampleCount;   // GameVarDef statics+0x48B8
+    uint64_t GvdAimInputSampleIntervalTick; // GameVarDef statics+0x48BC
+    uint64_t GvdEnableInternalSetRotation; // GameVarDef statics+0x104
+    uint64_t GvdRotationPlan;              // GameVarDef statics+0x3AE4
+    uint64_t CheckBufPending;           // VN dump: Player.<OOMHCFJHOOJ>k__BackingField @0x6C8
     // Game default aim-assist (chest magnet). Dump: EAimAssist AllOff=2
     uint64_t AimAssistPtr;          // Player.m_AimAssist
     uint64_t AimAssistIceWallPtr;   // Player.m_AimAssistForIceWall
@@ -138,48 +138,45 @@ typedef struct GameOffsets {
     uint64_t FollowCameraObj;  // Player.FollowCameraObj
     uint64_t FollowCameraDistance; // FollowCameraObj + 0x70 -> float camera distance
     // Vehicle / zipline (cable) — dump Player fields (ESP/aim when skinned bones zero).
-    // TH: Vehicle IIPDHPKBDBA @ 0x8A8, LevelStrop JCGPLBAPOLO @ 0x8C0, root bone @ 0x630
-    // MAX: +0x8 on these Player mid fields (0x8B0 / 0x8C8 / 0x638)
+    // VN dump: Vehicle @0x9B8, LevelStrop @0x9D0, root bone block @0x718
     uint64_t VehicleIAmIn;     // Player.VehicleIAmIn / GetVehicleIAmIn pointer
     uint64_t LevelStropIAmOn;  // Player.GetStropIAmOn / LevelStrop (cable/zipline)
     uint64_t RootNode;         // Player first ITransformNode (spine/root, not head)
-    uint64_t PlayerTransform;  // Player.OKOLMFJKGEC Unity Transform* (TH 0x698) — key for vehicle ESP
+    uint64_t PlayerTransform;  // VN dump: Player.DHAEKPLOBKB Transform @0x780
     // Wall-off LOS: last weapon raycast attackable target (OKEAMEELLBB*)
-    // dump: <JMPDDMAMFML>k__BackingField @ 0xE68; MAX @ 0xE70
+    // VN dump: Player.<CIAJAPHKPFN>k__BackingField @0xF30
     uint64_t LastAimingTargetFromWeapon;
     // Instant consumable wrap (medkit / repair / inhaler / PED / shield):
     // UI path (display + client sim): BaseGame.m_UIScene → PrepareCtrl / QuickUseMedkit
     // Player path (authority-ish client state): Player.KBHMGGLIMLI + PlayerNetwork duration
-    // TH≈MAX for scene/timer field offsets; Player prep fields differ (TH 0x45C / MAX 0x464).
+    // VN dump: scene/timer fields refreshed; Player prep type is @0x53C.
     uint64_t BaseGameUIScene;              // BaseGame.m_UIScene (0x10)
-    uint64_t UIInGameScenePrepareCtrl;     // UIInGameScene.m_PrepareCtrl (0x698)
-    uint64_t UIInGameSceneQuickUseMedkit;  // UIInGameScene.m_UIHudQuickUseMedkitController (0x978)
-    uint64_t PrepTimerStartTime;           // UIHudPreparationTimerController.m_StartTime (0xA0)
-    uint64_t PrepTimerTotalTime;           // m_TotalTime (0xA4)
-    uint64_t PrepTimerContextType;         // m_ContextType EPreparationTimerType (0xA8)
-    uint64_t PrepTimerStage1Time;          // m_Stage1Time (0xAC)
-    uint64_t PrepTimerIsFinished;          // m_IsPrepareFinished (0x118)
-    uint64_t PrepTimerProgressSpeed;       // m_CurrentProgressSpeed (0x138)
-    uint64_t PrepTimerProgressRate;        // m_CurrentProgressRate (0x13C)
+    uint64_t UIInGameScenePrepareCtrl;     // VN dump: UIInGameScene.m_PrepareCtrl @0x780
+    uint64_t UIInGameSceneQuickUseMedkit;  // VN dump: UIInGameScene.m_UIHudQuickUseMedkitController @0xAA8
+    uint64_t PrepTimerStartTime;           // VN dump: UIHudPreparationTimerController.m_StartTime @0xB8
+    uint64_t PrepTimerTotalTime;           // VN dump: m_TotalTime @0xBC
+    uint64_t PrepTimerContextType;         // VN dump: m_ContextType @0xC0
+    uint64_t PrepTimerStage1Time;          // VN dump: m_Stage1Time @0xC4
+    uint64_t PrepTimerIsFinished;          // VN dump: m_IsPrepareFinished @0x130
+    uint64_t PrepTimerProgressSpeed;       // VN dump: m_CurrentProgressSpeed @0x150
+    uint64_t PrepTimerProgressRate;        // VN dump: m_CurrentProgressRate @0x154
     uint64_t PlayerPrepTimerType;          // Player.KBHMGGLIMLI EPreparationTimerType
     // PlayerNetwork (local Player subclass) — dump-confirmed next to prep type:
-    // TH: PNEEICGMOGG 0x22E0, JOJOJDCFNAK 0x22E4, BBJCHDAJIBC 0x22F4, JFOPDHIHIIC 0x22F8
-    // MAX: +0x18 on this block (0x22F8 / 0x22FC / 0x230C / 0x2310)
+    // VN dump: duration/type/floats @0x2970/0x2974/0x2984/0x2988/0x298C/0x29A0
     uint64_t PlayerNetPrepDuration;        // float next to prep type (likely total / remaining)
     uint64_t PlayerNetPrepType;            // PlayerNetwork.JOJOJDCFNAK EPreparationTimerType
     uint64_t PlayerNetPrepFloatA;          // float after type+uids (start/elapsed candidate)
     uint64_t PlayerNetPrepFloatB;          // second float (progress/remaining candidate)
-    // Player curing flags (CompilerGenerated after m_GetInVehicle):
-    // TH 0x491..0x494 / MAX 0x499..0x49C — IsCuring, IsPreparing, IsEating, IsRepairing
+    // VN dump: Player curing/preparing/eating/repairing flags @0x4F0/0x4F9/0x4FA/0x4FB
     uint64_t PlayerIsCuring;
     uint64_t PlayerIsPreparing;
     uint64_t PlayerIsEating;
     uint64_t PlayerIsRepairing;
     // Extra PlayerNetwork floats next to prep block (elapsed/aux candidates).
-    // TH: JIABJHJGDKL 0x22FC, EJKGAPAHABD 0x2308; MAX +0x18.
+    // VN dump: PlayerNetwork prep floats @0x298C/0x29A0.
     uint64_t PlayerNetPrepFloatC;
     uint64_t PlayerNetPrepFloatD;
-    // Weapon-side consumable duration (OMDPILKGAJF : NAELPAAELNO) — same TH/MAX.
+    // Weapon-side consumable duration (OMDPILKGAJF : NAELPAAELNO).
     // Active weapon / holder active may be medkit/repair while curing.
     uint64_t WeaponConsumableCsv;          // OMDPILKGAJF.LFEEICKEBGH @ 0x68
     uint64_t WeaponConsumableCsvFloatA;    // LFEEICKEBGH float @ 0x24 (use/pre candidate)
@@ -192,24 +189,24 @@ typedef struct GameOffsets {
     uint64_t UGCFirstAidPretime;           // int Pretime @ 0x38 (likely ms)
     uint64_t UGCRepairPreTime;             // float PreTime @ 0x20
     // ===== ĐẠN THẲNG (all guns) — dump.cs UGCWeaponRepItem + PlayerAttributes =====
-    // L1 weapon rep: FireInterval sanity @0x178, scatter fields (float):
-    uint64_t RepFireInterval;        // rep+0x178 (guard + FastFire write)
-    uint64_t RepRepeatFireInterval;  // rep+0x1A0 (burst/auto gap — FastFire)
-    uint64_t RepScatterNum;          // rep+0x194
-    uint64_t RepScatterMax;          // rep+0x198
-    uint64_t RepScatterSpeed;        // rep+0x1E0
-    uint64_t RepScatterRecoverSpeed; // rep+0x1E4
-    uint64_t RepScatterMove;         // rep+0x1EC
+    // VN dump: UGCWeaponRepItem fire/scatter fields:
+    uint64_t RepFireInterval;        // rep+0x208
+    uint64_t RepRepeatFireInterval;  // rep+0x230
+    uint64_t RepScatterNum;          // rep+0x224
+    uint64_t RepScatterMax;          // rep+0x228
+    uint64_t RepScatterSpeed;        // rep+0x270
+    uint64_t RepScatterRecoverSpeed; // rep+0x274
+    uint64_t RepScatterMove;         // rep+0x27C
     // L2 PlayerAttributes (attrs = Player+PlayerAttributes):
-    uint64_t AttrsBuffWeaponScatterScale;     // +0xE0 (MNIJCDHGGEC iface ptr)
-    uint64_t AttrsBuffEcaWeaponScatterScale;  // +0xE8
-    uint64_t AttrsBuffEcaIgnoreWeaponScatter; // +0x300 (SafeReference<uint>)
-    uint64_t AttrsReloadNoConsumeAmmo;        // +0xD8 (PlayerAttributes.ReloadNoConsumeAmmoclip)
-    uint64_t AttrsShootNoReload;              // +0xD9 (PlayerAttributes.ShootNoReload)
-    // FastFire player-level scales (dump: get/set FireIntervalScale* around these):
-    uint64_t AttrsFireIntervalScale;     // +0x13C <PBJIOFBCJDM>
-    uint64_t AttrsFireIntervalScaleTwo;  // +0x140 <KPHEGJPOLFL>
-    uint64_t AttrsFireIntervalScaleBuffECA; // +0x218 EBMBEEHGBKP*
+    uint64_t AttrsBuffWeaponScatterScale;     // VN dump: PlayerAttributes @0x118
+    uint64_t AttrsBuffEcaWeaponScatterScale;  // VN dump: PlayerAttributes @0x120
+    uint64_t AttrsBuffEcaIgnoreWeaponScatter; // VN dump: PlayerAttributes @0x358
+    uint64_t AttrsReloadNoConsumeAmmo;        // VN dump: PlayerAttributes.ReloadNoConsumeAmmoclip @0x110
+    uint64_t AttrsShootNoReload;              // VN dump: PlayerAttributes.ShootNoReload @0x111
+    // VN dump: PlayerAttributes fire interval scales:
+    uint64_t AttrsFireIntervalScale;     // @0x260
+    uint64_t AttrsFireIntervalScaleTwo;  // @0x278
+    uint64_t AttrsFireIntervalScaleBuffECA; // @0x270
     // CDNOIECMFMP<T> accumulator floats (iface + …):
     uint64_t ScaleAccumA;  // +0x18
     uint64_t ScaleAccumB;  // +0x1C
@@ -223,22 +220,22 @@ typedef struct GameOffsets {
     uint64_t HashSetCount;     // HashSet._count    +0x20
     uint64_t HashSetLastIndex; // +0x24
     uint64_t HashSetFreeList;  // +0x28
-    // ===== FPP recoil config (dump.cs MatchConfig block 0x7A0..0x830) =====
-    uint64_t FppGameModeEnable;      // +0x7A2 (bool sanity)
-    uint64_t FppRecoil;              // +0x7E8 (bool)
-    uint64_t FppVibrateRotate;       // +0x7E9 (bool) camera SHAKE khi bắn
-    uint64_t FppVibrateRotateSpeed;  // +0x7EC (float)
-    uint64_t FppRecoilYCycleTime;    // +0x7F8
-    uint64_t FppRecoilZCycleTime;    // +0x7FC
-    uint64_t FppRecoilYFactor;       // +0x800
-    uint64_t FppRecoilZFactor;       // +0x804
-    uint64_t FppRecoilBackwardX;     // +0x808
-    uint64_t FppRecoilBackwardZ;     // +0x80C
-    uint64_t FppRecoilBackwardSpeed; // +0x810
-    uint64_t FppCameraMaxfireRotateAngle; // +0x82C — góc xoay cam khi bắn
-    uint64_t FppCameraFireRotateTime;     // +0x830 — thời gian xoay cam khi bắn
+    // ===== FPP recoil config (VN dump: GameModeSetting) =====
+    uint64_t FppGameModeEnable;      // @0x9F9
+    uint64_t FppRecoil;              // @0xA40
+    uint64_t FppVibrateRotate;       // @0xA41
+    uint64_t FppVibrateRotateSpeed;  // @0xA44
+    uint64_t FppRecoilYCycleTime;    // @0xA50
+    uint64_t FppRecoilZCycleTime;    // @0xA54
+    uint64_t FppRecoilYFactor;       // @0xA58
+    uint64_t FppRecoilZFactor;       // @0xA5C
+    uint64_t FppRecoilBackwardX;     // @0xA60
+    uint64_t FppRecoilBackwardZ;     // @0xA64
+    uint64_t FppRecoilBackwardSpeed; // @0xA68
+    uint64_t FppCameraMaxfireRotateAngle; // @0xA84
+    uint64_t FppCameraFireRotateTime;     // @0xA88
     // Runtime firing weapon: Player.GFKMKMIPOPI (dump-verified FDAEPHMIEPC)
-    uint64_t RuntimeWeapon;          // +0x1718
+    uint64_t RuntimeWeapon;          // VN dump: Player.CEMHJOIHAHH @0x1970
 } GameOffsets;
 
 /** Active offset table for selected game (never NULL). */
@@ -472,8 +469,7 @@ uintptr_t GameTargetModuleBase(void);
 // ---------------------------------------------------------------------------
 // Look-axis input (anti-cheat evidence source).
 //
-// Season 1.132.1 added an aim-input evidence pipeline that did not exist in
-// 1.130.1:
+// The dump includes an aim-input sample pipeline:
 //   GCommon.UserControlHandler.SampleAimInput      RVA 0x6B584F8 (len 0x290)
 //   GCommon.UserControlHandler.FillAimInputSamples RVA 0x6B589D8 (len 0x454)
 //
@@ -507,6 +503,6 @@ uintptr_t GameTargetModuleBase(void);
 #define kTouchCachedScreenPos         0x40   // Vector3
 
 // GameVarDef statics used by the evidence pipeline
-#define kGvdAimSampleEnabled          0x458D // bool  EnableAimInputSample
-#define kGvdAimSampleCount            0x4590 // int   AimInputSampleCount
-#define kGvdAimSampleIntervalTick     0x4594 // int   AimInputSampleIntervalTick
+#define kGvdAimSampleEnabled          (GameOffsetsCurrent()->GvdEnableAimInputSample)
+#define kGvdAimSampleCount            (GameOffsetsCurrent()->GvdAimInputSampleCount)
+#define kGvdAimSampleIntervalTick     (GameOffsetsCurrent()->GvdAimInputSampleIntervalTick)

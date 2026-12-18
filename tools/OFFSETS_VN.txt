@@ -59,10 +59,10 @@ CÁC NHÓM THAY ĐỔI LỚN
 
 CHƯA XÁC MINH ĐƯỢC TỪ dump.cs (đã ghi chú trong code)
 -----------------------------------------------------
-a) 3 TypeInfo RVA: GameFacadeTypeInfo, AimAssistTypeInfo, GameVarDefTypeInfo.
-   dump.cs KHÔNG chứa RVA TypeInfo -> vẫn giữ số cũ và SẼ SAI ở bản VN.
-   Cần: script.json + UnityFramework binary, hoặc tool scan TypeInfo lúc runtime.
-   => Đây là thứ duy nhất chặn ESP chạy: getMatchGame() đọc base + kGameFacadeTypeInfo.
+a) dump.cs không chứa TypeInfo RVA. GameFacadeTypeInfo (0xB9FB3C0) và
+   GameVarDefTypeInfo (0xB9FB470) đã được cập nhật từ script.json VN 1.135.1.
+   AimAssistTypeInfo vẫn chưa xác minh; cần script.json + UnityFramework binary
+   hoặc quét TypeInfo lúc chạy.
 b) CheckBufPending (0x6C8) và IsPrepareAttack (0x8C8): suy ra theo delta vùng, cần test máy thật.
 c) MyPhysXData, BeingRescuredState: class đổi layout, chưa tìm ra field tương ứng.
 d) WeaponHolder/HolderActiveWeapon: bản mới không còn InventoryManager ở Player+0x740 nữa,

@@ -1,7 +1,6 @@
 #import <UIKit/UIKit.h>
 
 // Shared app + menu chrome theme (prefs: AppThemeMode, AppAccentMode, AppAccentColorR/G/B).
-// Matches ModMenuViewController tokens so tipa home/settings look like the in-game menu.
 
 #ifdef __cplusplus
 extern "C" {
@@ -13,7 +12,7 @@ void MDThemeLoadFromPrefs(void);
 void MDThemeNotifyChanged(void);
 
 BOOL MDThemeIsLight(void);
-int MDThemeAccentMode(void); // 0 default mint, 1 custom
+int MDThemeAccentMode(void); // 0 default, 1 custom
 
 UIColor *MDThemeBg(void);
 UIColor *MDThemePanel(void);
@@ -29,13 +28,14 @@ UIColor *MDThemeRed(void);
 
 UIFont *MDThemeFont(CGFloat size, UIFontWeight weight);
 
-// Default mint (same as menu).
+// Default app accent.
 extern const float kMDThemeDefaultAccentR;
 extern const float kMDThemeDefaultAccentG;
 extern const float kMDThemeDefaultAccentB;
 
 // Style a UITabBarController to match MD theme.
 void MDThemeApplyToTabBar(UITabBar *tabBar);
+void MDThemeApplyToNavigationBar(UINavigationBar *navigationBar);
 
 // Card helper
 UIView *MDThemeMakeCard(void);

@@ -125,7 +125,7 @@ int ds_attach(void) {
             NSLog(@"[DS] KERNEL READ DEAD — self proc readback invalid (0x%llx). Re-run the exploit.", selfCheck);
             kernel_boot_log_fn logFn = kernelBootLog;
             if (logFn) {
-                NSString *line = @"[diag] kernel DEAD — bấm Bắt đầu lại";
+                NSString *line = @"[diag] kernel DEAD — bấm Bật Hub lại";
                 dispatch_async(dispatch_get_main_queue(), ^{ logFn(line); });
             }
         }

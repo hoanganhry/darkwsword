@@ -4,9 +4,9 @@
 
 NSString * const MDThemeDidChangeNotification = @"MDThemeDidChangeNotification";
 
-const float kMDThemeDefaultAccentR = 0.208f;
-const float kMDThemeDefaultAccentG = 0.827f;
-const float kMDThemeDefaultAccentB = 0.604f;
+const float kMDThemeDefaultAccentR = 0.88f;
+const float kMDThemeDefaultAccentG = 0.12f;
+const float kMDThemeDefaultAccentB = 0.18f;
 
 static BOOL g_light = NO;
 static int g_accentMode = 0;
@@ -70,18 +70,18 @@ int MDThemeAccentMode(void) { return g_accentMode; }
 
 UIColor *MDThemeBg(void) {
     return g_light
-        ? [UIColor colorWithRed:0.945f green:0.953f blue:0.965f alpha:1.0f]
-        : [UIColor colorWithRed:0.027f green:0.067f blue:0.114f alpha:1.0f];
+        ? [UIColor whiteColor]
+        : [UIColor blackColor];
 }
 UIColor *MDThemePanel(void) {
     return g_light
-        ? [UIColor colorWithRed:1.0f green:1.0f blue:1.0f alpha:0.98f]
-        : [UIColor colorWithRed:0.047f green:0.090f blue:0.145f alpha:0.98f];
+        ? [UIColor colorWithRed:0.96f green:0.96f blue:0.97f alpha:1.0f]
+        : [UIColor colorWithRed:0.11f green:0.11f blue:0.12f alpha:1.0f];
 }
 UIColor *MDThemePanel2(void) {
     return g_light
-        ? [UIColor colorWithRed:0.945f green:0.953f blue:0.965f alpha:0.98f]
-        : [UIColor colorWithRed:0.071f green:0.122f blue:0.188f alpha:0.95f];
+        ? [UIColor colorWithRed:0.92f green:0.92f blue:0.94f alpha:1.0f]
+        : [UIColor colorWithRed:0.16f green:0.16f blue:0.17f alpha:1.0f];
 }
 UIColor *MDThemeLine(void) {
     return g_light
@@ -90,13 +90,13 @@ UIColor *MDThemeLine(void) {
 }
 UIColor *MDThemeText(void) {
     return g_light
-        ? [UIColor colorWithRed:0.08f green:0.10f blue:0.14f alpha:1.0f]
-        : [UIColor colorWithRed:0.969f green:0.976f blue:1.0f alpha:1.0f];
+        ? [UIColor colorWithWhite:0.08f alpha:1.0f]
+        : [UIColor whiteColor];
 }
 UIColor *MDThemeMuted(void) {
     return g_light
-        ? [UIColor colorWithRed:0.40f green:0.45f blue:0.52f alpha:1.0f]
-        : [UIColor colorWithRed:0.533f green:0.580f blue:0.659f alpha:1.0f];
+        ? [UIColor colorWithWhite:0.38f alpha:1.0f]
+        : [UIColor colorWithWhite:0.62f alpha:1.0f];
 }
 UIColor *MDThemeAccent(void) {
     return [UIColor colorWithRed:g_ar green:g_ag blue:g_ab alpha:1.0f];
@@ -106,7 +106,7 @@ UIColor *MDThemeAccentSoft(CGFloat alpha) {
 }
 UIColor *MDThemeBlue(void) { return [UIColor colorWithRed:0.220f green:0.741f blue:0.973f alpha:1.0f]; }
 UIColor *MDThemeOrange(void) { return [UIColor colorWithRed:0.984f green:0.573f blue:0.235f alpha:1.0f]; }
-UIColor *MDThemeRed(void) { return [UIColor colorWithRed:0.984f green:0.443f blue:0.522f alpha:1.0f]; }
+UIColor *MDThemeRed(void) { return [UIColor colorWithRed:0.88f green:0.12f blue:0.18f alpha:1.0f]; }
 
 UIFont *MDThemeFont(CGFloat size, UIFontWeight weight) {
     MDThemeRegisterFontsOnce();
@@ -126,8 +126,8 @@ void MDThemeApplyToTabBar(UITabBar *tabBar) {
     if ([tabBar respondsToSelector:@selector(setUnselectedItemTintColor:)]) {
         tabBar.unselectedItemTintColor = MDThemeMuted();
     }
-    tabBar.barTintColor = MDThemePanel();
-    tabBar.backgroundColor = MDThemePanel();
+    tabBar.barTintColor = MDThemeBg();
+    tabBar.backgroundColor = MDThemeBg();
     // Avoid nested @available (needs __isOSVersionAtLeast on this toolchain).
     // UITabBarAppearance exists from iOS 13; use class check + KVC for scrollEdge.
     Class appearanceCls = NSClassFromString(@"UITabBarAppearance");
@@ -137,7 +137,7 @@ void MDThemeApplyToTabBar(UITabBar *tabBar) {
             [app configureWithOpaqueBackground];
         }
         if ([app respondsToSelector:@selector(setBackgroundColor:)]) {
-            [app setBackgroundColor:MDThemePanel()];
+            [app setBackgroundColor:MDThemeBg()];
         }
         if ([app respondsToSelector:@selector(setShadowColor:)]) {
             [app setShadowColor:MDThemeLine()];
@@ -161,6 +161,23 @@ void MDThemeApplyToTabBar(UITabBar *tabBar) {
             @try { [tabBar setValue:app forKey:@"scrollEdgeAppearance"]; } @catch (__unused NSException *e) {}
         }
     }
+}
+
+void MDThemeApplyToNavigationBar(UINavigationBar *navigationBar) {
+    if (!navigationBar) return;
+    MDThemeLoadFromPrefs();
+    navigationBar.tintColor = MDThemeAccent();
+    navigationBar.barStyle = MDThemeIsLight() ? UIBarStyleDefault : UIBarStyleBlack;
+
+    UINavigationBarAppearance *appearance = [UINavigationBarAppearance new];
+    [appearance configureWithOpaqueBackground];
+    appearance.backgroundColor = MDThemeBg();
+    appearance.shadowColor = MDThemeLine();
+    appearance.titleTextAttributes = @{ NSForegroundColorAttributeName: MDThemeText() };
+    appearance.largeTitleTextAttributes = @{ NSForegroundColorAttributeName: MDThemeText() };
+    navigationBar.standardAppearance = appearance;
+    navigationBar.scrollEdgeAppearance = appearance;
+    navigationBar.compactAppearance = appearance;
 }
 
 UIView *MDThemeMakeCard(void) {

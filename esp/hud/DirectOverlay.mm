@@ -43,7 +43,7 @@ static UIWindow *g_espHostWindow = nil;
 @end
 
 int StartESPHost(void) {
-    dispatch_async(dispatch_get_main_queue(), ^{
+    dispatch_block_t startHost = ^{
         if (g_espHostWindow) return;
 
         [[KeepAlive shared] start];
@@ -80,8 +80,30 @@ int StartESPHost(void) {
         // [g_espHostWindow makeKeyAndVisible];  ← removed (watchdog/thermal)
 
         NSLog(@"[ESPHost] offscreen ESP_View host started (draw via SpringBoard only)");
-    });
+    };
+    if ([NSThread isMainThread]) startHost();
+    else dispatch_async(dispatch_get_main_queue(), startHost);
     return 0;
+}
+
+void StopESPHost(void) {
+    dispatch_block_t stopHost = ^{
+        UIWindow *window = g_espHostWindow;
+        if (!window) return;
+
+        for (UIView *view in window.rootViewController.view.subviews) {
+            if ([view isKindOfClass:[ESP_View class]]) {
+                [(ESP_View *)view stopRendering];
+            }
+        }
+
+        window.hidden = YES;
+        window.rootViewController = nil;
+        g_espHostWindow = nil;
+        NSLog(@"[ESPHost] stopped");
+    };
+    if ([NSThread isMainThread]) stopHost();
+    else dispatch_async(dispatch_get_main_queue(), stopHost);
 }
 
 int StartDirectOverlay(void) {

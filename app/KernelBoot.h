@@ -14,7 +14,9 @@ extern kernel_boot_log_fn kernelBootLog;
 extern "C" {
 #endif
 void kernelBootStart(void);
+void kernelBootStop(void);
 BOOL kernelBootReady(void);
+BOOL kernelBootHubActive(void);
 #ifdef __cplusplus
 }
 #endif

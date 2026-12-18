@@ -1,13 +1,12 @@
 #import "MainApplicationDelegate.h"
 #import "MainApplication.h"
 #import "HomeViewController.h"
-#import "ModSkinViewController.h"
-
-#import "DevViewController.h"
+#import "AppSections.h"
 #import "MDTheme.h"
 #import "HUDHelper.h"
 #import "ESPPrefs.h"
 #import "KeepAlive.h"
+#import "../KernelBoot.h"
 #import "SpringBoardOverlay.h"
 #import "../../kexploit/kexploit_opa334.h" // krw_sockets_restore (extern "C")
 
@@ -25,6 +24,12 @@
     MDThemeLoadFromPrefs();
     self.window.backgroundColor = MDThemeBg();
     if (_tabController) MDThemeApplyToTabBar(_tabController.tabBar);
+    if (!_tabController) return;
+    for (UINavigationController *nav in _tabController.viewControllers) {
+        MDThemeApplyToNavigationBar(nav.navigationBar);
+    }
+    UIViewController *visibleController = [(UINavigationController *)_tabController.selectedViewController topViewController];
+    [visibleController setNeedsStatusBarAppearanceUpdate];
 }
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary<UIApplicationLaunchOptionsKey,id> *)launchOptions {
@@ -34,49 +39,46 @@
     self.window.backgroundColor = MDThemeBg();
 
     _homeViewController = [[HomeViewController alloc] init];
-    ModSkinViewController *skinVC = [[ModSkinViewController alloc] init];
-    DevViewController *devVC = [[DevViewController alloc] init];
+    ESPOptionsViewController *espVC = [[ESPOptionsViewController alloc] init];
+    SettingsListViewController *settingsVC = [[SettingsListViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
 
     UINavigationController *homeNav =
         [[UINavigationController alloc] initWithRootViewController:_homeViewController];
-    UINavigationController *skinNav =
-        [[UINavigationController alloc] initWithRootViewController:skinVC];
-    UINavigationController *devNav =
-        [[UINavigationController alloc] initWithRootViewController:devVC];
+    UINavigationController *espNav =
+        [[UINavigationController alloc] initWithRootViewController:espVC];
+    UINavigationController *settingsNav =
+        [[UINavigationController alloc] initWithRootViewController:settingsVC];
 
     homeNav.navigationBarHidden = YES;
-    skinNav.navigationBarHidden = YES;
-    devNav.navigationBarHidden = YES;
-
     homeNav.view.userInteractionEnabled = YES;
-    skinNav.view.userInteractionEnabled = YES;
-    devNav.view.userInteractionEnabled = YES;
+    espNav.view.userInteractionEnabled = YES;
+    settingsNav.view.userInteractionEnabled = YES;
 
     if (@available(iOS 13.0, *)) {
-        homeNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Home"
+        homeNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Trang chủ"
                                                            image:[UIImage systemImageNamed:@"house.fill"]
                                                              tag:0];
-        skinNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Mod Skin"
-                                                           image:[UIImage systemImageNamed:@"tshirt.fill"]
+        espNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"ESP"
+                                                           image:[UIImage systemImageNamed:@"slider.horizontal.3"]
                                                              tag:1];
-        if (!skinNav.tabBarItem.image) {
-            skinNav.tabBarItem.image = [UIImage systemImageNamed:@"person.crop.rectangle"];
-        }
-        devNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Dev"
-                                                          image:[UIImage systemImageNamed:@"person.crop.circle.fill"]
+        settingsNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Cài đặt"
+                                                          image:[UIImage systemImageNamed:@"gearshape.fill"]
                                                             tag:2];
     } else {
-        homeNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Home" image:nil tag:0];
-        skinNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Mod Skin" image:nil tag:1];
-        devNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Dev" image:nil tag:2];
+        homeNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Trang chủ" image:nil tag:0];
+        espNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"ESP" image:nil tag:1];
+        settingsNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Cài đặt" image:nil tag:2];
     }
 
     UITabBarController *tab = [[UITabBarController alloc] init];
-    tab.viewControllers = @[ homeNav, skinNav, devNav ];
+    tab.viewControllers = @[ homeNav, espNav, settingsNav ];
     tab.selectedIndex = 0;
     tab.view.userInteractionEnabled = YES;
     tab.tabBar.userInteractionEnabled = YES;
     MDThemeApplyToTabBar(tab.tabBar);
+    MDThemeApplyToNavigationBar(homeNav.navigationBar);
+    MDThemeApplyToNavigationBar(espNav.navigationBar);
+    MDThemeApplyToNavigationBar(settingsNav.navigationBar);
     _tabController = tab;
 
     self.window.rootViewController = tab;
@@ -91,18 +93,25 @@
 }
 
 - (void)applicationDidBecomeActive:(UIApplication *)application {
-    // KeepAlive must survive audio interruptions / media-server resets.
-    [[KeepAlive shared] start];
+    // KeepAlive is only needed while the Hub overlay is active.
+    if (kernelBootHubActive()) [[KeepAlive shared] start];
     dispatch_async(dispatch_get_main_queue(), ^{
         ESPPrefsSync();
         MDThemeLoadFromPrefs();
-        if (self->_tabController) MDThemeApplyToTabBar(self->_tabController.tabBar);
+        if (self->_tabController) {
+            MDThemeApplyToTabBar(self->_tabController.tabBar);
+            for (UINavigationController *nav in self->_tabController.viewControllers) {
+                MDThemeApplyToNavigationBar(nav.navigationBar);
+            }
+            UIViewController *visibleController = [(UINavigationController *)self->_tabController.selectedViewController topViewController];
+            [visibleController setNeedsStatusBarAppearanceUpdate];
+        }
     });
 }
 
 - (void)applicationDidEnterBackground:(UIApplication *)application {
-    // Re-assert silent audio + bg task so process is not jetsammed.
-    [[KeepAlive shared] start];
+    // Re-assert silent audio + bg task while the Hub is active.
+    if (kernelBootHubActive()) [[KeepAlive shared] start];
 }
 
 - (void)applicationWillTerminate:(UIApplication *)application {
