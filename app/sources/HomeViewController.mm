@@ -361,8 +361,9 @@ static void RuntimeHardenOrDie(void) {
                     [self refreshHUDState];
                     return;
                 }
+                // kernelBootStart owns the ESP host; spawning the legacy HUD
+                // helper here would run a second, independent kernel exploit.
                 kernelBootStart();
-                SetHUDEnabled(YES);
                 self.startButton.enabled = YES;
                 [self refreshHUDState];
             });
