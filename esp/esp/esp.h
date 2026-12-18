@@ -163,6 +163,7 @@ Vector3 ResolveHeadWorldPosForESP(uint64_t pawn);
 
 @interface ESP_View : UIView
 - (instancetype)initWithFrame:(CGRect)frame;
+- (void)stopRendering;
 - (void)hideMenu;
 - (void)showMenu;
 - (void)handlePan:(UIPanGestureRecognizer *)gesture;

@@ -2478,6 +2478,7 @@ static void AppendClearText(CGMutablePathRef p, float x, float y,
 @property (nonatomic, copy) NSString *lastStatusString; 
 
 - (void)configureRenderingLayers;
+- (void)updateFrame;
 - (void)resetReusableLayers;
 - (void)clearAllContent; 
 - (void)addText:(NSString *)text frame:(CGRect)frame color:(UIColor *)color fontSize:(CGFloat)fontSize leftAligned:(BOOL)leftAligned;
@@ -2659,6 +2660,20 @@ static void ESPDiagHeartbeat(void) {
     }
     return self;
 }
+
+- (void)stopRendering {
+    // Give game-side values one final restore pass before the host tears down.
+    ESPForceSyncFromPrefs();
+    AimLockStop();
+    SilentAimStop();
+    [self updateFrame];
+    if (self.frameTimer) {
+        dispatch_source_cancel(self.frameTimer);
+        self.frameTimer = nil;
+    }
+    [self clearAllContent];
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     _secureTextField.frame = self.bounds;
