@@ -159,20 +159,26 @@ mach_port_t get_task_for_PID(pid_t pid)
 
 pid_t get_pid_by_name(const char *keyword)
 {
+    if (!keyword || !keyword[0]) return -1;
     int count = proc_listallpids(NULL, 0);
-    pid_t pids[count];
-    proc_listallpids(pids, sizeof(pids));
+    if (count <= 0) return -1;
+    pid_t *pids = (pid_t *)calloc((size_t)count, sizeof(pid_t));
+    if (!pids) return -1;
+    int foundCount = proc_listallpids(pids, (int)(count * sizeof(pid_t)));
 
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < foundCount; i++)
     {
         char name[1000];
-        proc_name(pids[i], name, sizeof(name));
+        if (proc_name(pids[i], name, sizeof(name)) <= 0) continue;
         if (strstr(name, keyword) != NULL)
         {
-            return pids[i];
+            pid_t result = pids[i];
+            free(pids);
+            return result;
         }
     }
 
+    free(pids);
     return -1;
 }
 
