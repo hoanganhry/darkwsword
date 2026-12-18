@@ -225,6 +225,7 @@ static void RuntimeHardenOrDie(void) {
 @property (nonatomic, assign) NSInteger hudRequestSerial;
 
 @property (nonatomic, assign) BOOL unlocked;
+- (void)stopHubAndDisableFeaturesWithActivity:(NSString *)activity;
 @end
 
 @implementation HomeViewController
@@ -332,11 +333,7 @@ static void RuntimeHardenOrDie(void) {
     BOOL hubOn = kernelBootHubActive() || IsHUDEnabled();
     [_dashboard appendActivity:hubOn ? @"Đã chọn Tắt Hub." : @"Đã chọn Bật Hub."];
     if (hubOn) {
-        ++_hudRequestSerial;
-        _pendingHubEnableUntil = 0;
-        SetHUDEnabled(NO);
-        kernelBootStop();
-        [self refreshHUDState];
+        [self stopHubAndDisableFeaturesWithActivity:nil];
         return;
     }
 
@@ -375,33 +372,34 @@ static void RuntimeHardenOrDie(void) {
 
 - (void)killAllTapped:(id)sender {
     (void)sender;
+    [self stopHubAndDisableFeaturesWithActivity:@"Đã chọn Tắt hết."];
+}
 
+- (void)stopHubAndDisableFeaturesWithActivity:(NSString *)activity {
     ++_hudRequestSerial;
     _pendingHubEnableUntil = 0;
-
     SetHUDEnabled(NO);
+
+    // Clear persisted feature switches too, so disabled options cannot resume
+    // when the ESP host starts again.
+    NSArray<NSString *> *activeFeatures = @[
+        @"Aimbot", @"AimAssist", @"AimSilent", @"AimRage", @"AimLegit", @"Aim360",
+        @"AimBehindWall", @"EnableESP", @"EnableESP2", @"Box", @"Bone", @"Health",
+        @"Name", @"Distance", @"Line", @"EspBot", @"Weapon", @"Count",
+        @"Alert360", @"AlertNum", @"ShowFovCircle", @"Speed", @"SpeedX50",
+        @"Norecoil", @"FastReload", @"CamPC", @"SetName"
+    ];
+    for (NSString *key in activeFeatures) ESPPrefsSetBoolAllLayoutsLive(key, NO);
+    ESPForceSyncFromPrefs();
+    ESPPrefsSync();
     kernelBootStop();
-
-    ESPPrefsSetBoolLive(@"Aimbot", NO);
-    ESPPrefsSetBoolLive(@"AimSilent", NO);
-    ESPPrefsSetBoolLive(@"EnableESP", NO);
-    ESPPrefsSetBoolLive(@"CamPC", NO);
-    ESPPrefsSetBoolLive(@"Box", NO);
-    ESPPrefsSetBoolLive(@"Line", NO);
-    ESPPrefsSetBoolLive(@"Bone", NO);
-    ESPPrefsSetBoolLive(@"Health", NO);
-    ESPPrefsSetBoolLive(@"Count", NO);
-    ESPPrefsSetBoolLive(@"AimBehindWall", NO);
-
-    ESPSyncFromPrefs();
 
     dispatch_async(dispatch_get_main_queue(), ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:HubOptionsDidResetNotification object:nil];
-        [self.dashboard appendActivity:@"Đã chọn Tắt hết."];
+        if (activity.length) [self.dashboard appendActivity:activity];
         [self refreshHUDState];
     });
 }
-
 - (void)openGameTapped:(id)sender {
     (void)sender;
     NSURL *url = [NSURL URLWithString:@"vn.vng.freefireth://"];

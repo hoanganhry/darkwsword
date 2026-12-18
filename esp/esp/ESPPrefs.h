@@ -13,6 +13,7 @@ void ESPPrefsSetFloat(NSString *key, float value);
 // Memory-only write (no disk schedule). Use while dragging UI; call ESPPrefsSync() on touch end.
 void ESPPrefsSetFloatLive(NSString *key, float value);
 void ESPPrefsSetBoolLive(NSString *key, BOOL value);
+void ESPPrefsSetBoolAllLayoutsLive(NSString *key, BOOL value);
 void ESPPrefsSync(void);
 
 BOOL ESPPrefsBool(NSString *key, BOOL defaultValue);

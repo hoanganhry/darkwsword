@@ -193,6 +193,10 @@ void kernelBootStop(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         StopESPHost();
         [[KeepAlive shared] stop];
+        // Stop game-memory reads too. The kernel exploit primitive itself is
+        // intentionally left resident; restoring its corrupted socket can
+        // panic the device, so a reboot is required to fully clear it.
+        ds_detach();
     });
     L(@"Hub stopped.");
 }

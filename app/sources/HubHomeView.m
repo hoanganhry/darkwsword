@@ -117,8 +117,10 @@ static UIButton *JournalButton(NSString *symbol, NSString *label, id target, SEL
     UILayoutGuide *viewport = scroll.frameLayoutGuide;
     UILayoutGuide *content = scroll.contentLayoutGuide;
     UILayoutGuide *safe = self.safeAreaLayoutGuide;
+    // Keep the dashboard full-width on phones; intrinsic label sizes must not
+    // shrink the entire column and force button/card text into vertical wraps.
     NSLayoutConstraint *preferredWidth = [column.widthAnchor constraintEqualToAnchor:viewport.widthAnchor constant:-36];
-    preferredWidth.priority = UILayoutPriorityDefaultHigh;
+    preferredWidth.priority = UILayoutPriorityRequired - 1;
     NSLayoutConstraint *journalHeight = [_journal.heightAnchor constraintEqualToConstant:180];
     journalHeight.priority = UILayoutPriorityFittingSizeLevel;
     [NSLayoutConstraint activateConstraints:@[
@@ -232,6 +234,8 @@ static UIButton *JournalButton(NSString *symbol, NSString *label, id target, SEL
     button.baseBackgroundColor = active ? MDThemePanel2() : MDThemeAccent();
     button.baseForegroundColor = active ? MDThemeAccent() : [UIColor whiteColor];
     _hubButton.configuration = button;
+    _hubButton.titleLabel.numberOfLines = 1;
+    _hubButton.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     _hubStatus.text = active ? @"Đang bật" : (pending ? @"Đang khởi tạo" : @"Đang tắt");
     _hubStatus.textColor = active ? MDThemeAccent() : MDThemeMuted();
 }

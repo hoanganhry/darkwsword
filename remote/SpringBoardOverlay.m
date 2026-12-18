@@ -42,6 +42,9 @@ static uint64_t g_sbSummaryUpdates = 0;
 static int g_sbConsecFail = 0;
 static int g_sbEverOn = 0;
 static uint64_t g_sbRearmAfterUS = 0;
+static uint64_t g_sbLifecycleGeneration = 0;
+static int g_sbRemoteBusy = 0;
+static uint32_t g_sbStopCleanupPending = 0;
 
 static int g_sbSessionDead = 0;
 static uint64_t g_sbLastPublishUS = 0;
@@ -75,6 +78,14 @@ static uint64_t dlsym_remote(const char *fn, uint64_t a0, uint64_t a1, uint64_t 
         NSLog(@"[PUSH-DLSYM] %s broke the session (fn=%p)", fn, (const void *)fn);
     }
     return r;
+}
+
+static void sb_hide_associated_overlay(uint64_t app) {
+    if (!r_is_objc_ptr(app)) return;
+    uint64_t key = r_sel("fl0rkffESPMenuWindow");
+    if (!r_is_objc_ptr(key)) return;
+    uint64_t win = dlsym_remote("objc_getAssociatedObject", app, key, 0,0,0,0,0,0);
+    if (r_is_objc_ptr(win)) r_msg2_main_async(win, "setHidden:", 1, 0, 0, 0);
 }
 
 static uint64_t now_us(void) {
@@ -301,9 +312,17 @@ static int sb_open_session(void) {
     return 0;
 }
 
-int SBoardStartOverlay(void) {
+static int SBoardStartOverlayForGeneration(uint64_t generation) {
     pthread_mutex_lock(&g_sbLock);
+    if (g_sbStopCleanupPending != 0) {
+        pthread_mutex_unlock(&g_sbLock);
+        return -1;
+    }
     if (g_sbOverlayOn) { pthread_mutex_unlock(&g_sbLock); return 0; }
+    if (generation != g_sbLifecycleGeneration) {
+        pthread_mutex_unlock(&g_sbLock);
+        return -1;
+    }
     pthread_mutex_unlock(&g_sbLock);
 
     if (!g_kexploit_ready) return -1;
@@ -316,6 +335,9 @@ int SBoardStartOverlay(void) {
 
     uint64_t app = r_msg2_main(r_class("UIApplication"), "sharedApplication", 0,0,0,0);
     if (!r_is_objc_ptr(app)) { destroy_remote_call(); return -1; }
+    // A previous renderer can outlive this process after a failed remote
+    // session. Hide its associated window before installing a new one.
+    sb_hide_associated_overlay(app);
 
     uint64_t keyWin = r_msg2_main(app, "keyWindow", 0,0,0,0);
     if (!r_is_objc_ptr(keyWin)) {
@@ -395,6 +417,12 @@ int SBoardStartOverlay(void) {
     }
 
     pthread_mutex_lock(&g_sbLock);
+    if (generation != g_sbLifecycleGeneration) {
+        pthread_mutex_unlock(&g_sbLock);
+        r_msg2_main_async(win, "setHidden:", 1, 0, 0, 0);
+        destroy_remote_call();
+        return -1;
+    }
     g_sbWin = win;
     g_sbShape = shape;
     g_sbCanvas = container;
@@ -415,17 +443,31 @@ int SBoardStartOverlay(void) {
     return 0;
 }
 
+int SBoardStartOverlay(void) {
+    pthread_mutex_lock(&g_sbLock);
+    const uint64_t generation = g_sbLifecycleGeneration;
+    pthread_mutex_unlock(&g_sbLock);
+    return SBoardStartOverlayForGeneration(generation);
+}
+
 void SBRemotePushESPFrame(UIView *espView) {
+    uint64_t frameGeneration = 0;
+    pthread_mutex_lock(&g_sbLock);
     if (!g_sbOverlayOn) {
-        if (g_sbEverOn && now_us() > g_sbRearmAfterUS) {
+        BOOL shouldRearm = g_sbEverOn && now_us() > g_sbRearmAfterUS;
+        if (shouldRearm) {
+            frameGeneration = g_sbLifecycleGeneration;
             g_sbRearmAfterUS = now_us() + 3000000ULL;
             g_sbConsecFail = 0;
-            if (SBoardStartOverlay() == 0) {
-                NSLog(@"[PUSH-REARM] overlay rebuilt — ESP is live again");
-            }
+        }
+        pthread_mutex_unlock(&g_sbLock);
+        if (shouldRearm && SBoardStartOverlayForGeneration(frameGeneration) == 0) {
+            NSLog(@"[PUSH-REARM] overlay rebuilt — ESP is live again");
         }
         return;
     }
+    frameGeneration = g_sbLifecycleGeneration;
+    pthread_mutex_unlock(&g_sbLock);
     if (!espView) return;
 
     const uint64_t tGate = now_us();
@@ -450,26 +492,33 @@ void SBRemotePushESPFrame(UIView *espView) {
         }
     }
 
-    if (g_sbEverOn && g_sbLastPublishUS != 0 && tGate > g_sbRearmAfterUS) {
-        if (tGate - g_sbLastPublishUS > 3000000ULL) {
-            uint64_t wait = g_sbRearmBackoffUS;
-            g_sbRearmAfterUS = tGate + wait;
-            g_sbRearmBackoffUS = (wait < 60000000ULL) ? (wait * 2) : 60000000ULL;
-            g_sbConsecFail = 0;
-            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    uint64_t rearmGeneration = 0;
+    BOOL shouldReinitialize = NO;
+    pthread_mutex_lock(&g_sbLock);
+    if (g_sbOverlayOn && g_sbEverOn && g_sbLastPublishUS != 0 && tGate > g_sbRearmAfterUS &&
+        tGate - g_sbLastPublishUS > 3000000ULL) {
+        uint64_t wait = g_sbRearmBackoffUS;
+        g_sbRearmAfterUS = tGate + wait;
+        g_sbRearmBackoffUS = (wait < 60000000ULL) ? (wait * 2) : 60000000ULL;
+        g_sbConsecFail = 0;
+        rearmGeneration = g_sbLifecycleGeneration;
+        shouldReinitialize = YES;
+    }
+    pthread_mutex_unlock(&g_sbLock);
+    if (shouldReinitialize) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
                 const char *why =
                     remote_call_init_failure_description(remote_call_last_init_failure());
                 NSLog(@"[PUSH-REARM] nothing drawn for 3s (ls=%d ok=%d init=%s pid=%d)",
                       (int)remote_call_has_local_state(),
                       (int)remote_call_current_success(),
                       why ? why : "?", remote_call_current_pid());
-                if (SBoardStartOverlay() == 0) {
+                if (SBoardStartOverlayForGeneration(rearmGeneration) == 0) {
                     NSLog(@"[PUSH-REARM] session re-initialised, overlay live");
                 } else {
                     NSLog(@"[PUSH-REARM] re-init failed, will retry");
                 }
             });
-        }
     }
     if (!remote_call_has_local_state() || !remote_call_current_success()) {
         g_sbSummarySkips++;
@@ -493,8 +542,7 @@ void SBRemotePushESPFrame(UIView *espView) {
         return;
     }
 
-    static int s_remoteBusy = 0;
-    if (__sync_lock_test_and_set(&s_remoteBusy, 1)) {
+    if (__sync_lock_test_and_set(&g_sbRemoteBusy, 1)) {
         g_sbBusyDrops++;
         g_sbSummarySkips++;
         return;
@@ -513,6 +561,11 @@ void SBRemotePushESPFrame(UIView *espView) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         uint64_t tPubStart = now_us();
         @try {
+            pthread_mutex_lock(&g_sbLock);
+            const BOOL frameStillCurrent = g_sbOverlayOn &&
+                g_sbLifecycleGeneration == frameGeneration;
+            pthread_mutex_unlock(&g_sbLock);
+            if (!frameStillCurrent) return;
             if (!remote_call_has_local_state() || !remote_call_current_success()) return;
             if (!r_is_objc_ptr(g_sbShape)) return;
 
@@ -751,7 +804,7 @@ void SBRemotePushESPFrame(UIView *espView) {
             }
         } @finally {
             g_sbHoldUS += now_us() - tAcquire;
-            __sync_lock_release(&s_remoteBusy);
+            __sync_lock_release(&g_sbRemoteBusy);
         }
     });
 }
@@ -760,36 +813,58 @@ void SBoardOverlaySetStatus(const char *utf8) { (void)utf8; }
 
 void SBoardStopOverlay(void) {
     pthread_mutex_lock(&g_sbLock);
-    if (!g_sbOverlayOn) { pthread_mutex_unlock(&g_sbLock); return; }
+    // Invalidate watchdog/rearm work that was queued before this stop.
+    g_sbLifecycleGeneration++;
+    g_sbEverOn = 0;
+    g_sbRearmAfterUS = 0;
+    g_sbConsecFail = 0;
+
     uint64_t win = g_sbWin;
     uint64_t path = g_sbPersistentPath;
+    uint64_t shape = g_sbShape;
+    uint64_t canvas = g_sbCanvas;
     typedef struct { uint64_t v[SB_PATH_HOLD_FRAMES]; } SBRingBuf;
     SBRingBuf ring;
-    for (int k = 0; k < SB_PATH_HOLD_FRAMES; k++) ring.v[k] = g_sbPathRing[k];
+    BOOL hasState = g_sbOverlayOn || win || shape || canvas || path;
+    for (int k = 0; k < SB_PATH_HOLD_FRAMES; k++) {
+        ring.v[k] = g_sbPathRing[k];
+        hasState = hasState || ring.v[k] != 0;
+        g_sbPathRing[k] = 0;
+    }
     g_sbOverlayOn = NO;
     g_sbWin = 0;
     g_sbShape = 0;
     g_sbCanvas = 0;
+    g_sbPersistentPath = 0;
+    g_sbLastPublishUS = 0;
+    g_sbNextPublishUS = 0;
+    if (!hasState) {
+        pthread_mutex_unlock(&g_sbLock);
+        sb_forget_local_paint_state();
+        return;
+    }
+    g_sbStopCleanupPending++;
     pthread_mutex_unlock(&g_sbLock);
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        // Wait for the last queued frame so it cannot draw again after hide.
+        while (__sync_lock_test_and_set(&g_sbRemoteBusy, 1)) usleep(1000);
+
         const NSProcessInfoThermalState th = NSProcessInfo.processInfo.thermalState;
         const bool hot = (th == NSProcessInfoThermalStateSerious ||
                           th == NSProcessInfoThermalStateCritical);
-
-        if (!remote_call_has_local_state()) {
-            sb_forget_local_paint_state();
-            return;
-        }
-
-        if (r_is_objc_ptr(win) && !hot) {
+        const BOOL hasLocalState = remote_call_has_local_state();
+        const BOOL remoteReady = hasLocalState && remote_call_current_success();
+        if (remoteReady && r_is_objc_ptr(win)) {
             r_msg2_main_async(win, "setHidden:", 1, 0, 0, 0);
         }
+        if (remoteReady) {
+            uint64_t app = r_msg2_main(r_class("UIApplication"), "sharedApplication", 0,0,0,0);
+            sb_hide_associated_overlay(app);
+        }
 
-        if (!hot) {
-            if (path) {
-                dlsym_remote("CGPathRelease", path, 0,0,0,0,0,0,0);
-            }
+        if (remoteReady && !hot) {
+            if (path) dlsym_remote("CGPathRelease", path, 0,0,0,0,0,0,0);
             for (int k = 0; k < SB_PATH_HOLD_FRAMES; k++) {
                 if (ring.v[k] && ring.v[k] != path) {
                     dlsym_remote("CGPathRelease", ring.v[k], 0,0,0,0,0,0,0);
@@ -797,7 +872,14 @@ void SBoardStopOverlay(void) {
             }
         }
 
+        (void)shape;
+        (void)canvas;
         sb_forget_local_paint_state();
-        destroy_remote_call();
+        if (hasLocalState) destroy_remote_call();
+        __sync_lock_release(&g_sbRemoteBusy);
+
+        pthread_mutex_lock(&g_sbLock);
+        if (g_sbStopCleanupPending > 0) g_sbStopCleanupPending--;
+        pthread_mutex_unlock(&g_sbLock);
     });
 }

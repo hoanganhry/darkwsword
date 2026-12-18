@@ -148,6 +148,7 @@ void RenderESPForPawnEx(
 );
 
 void ESPSyncFromPrefs(void);
+void ESPForceSyncFromPrefs(void);
 
 void ESPSetAimBehindWallLive(bool behindWall);
 
